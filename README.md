@@ -1,7 +1,7 @@
 # ExportSarthi — Export Compliance & Incentive Assistant
 
 **LogiTHON 2026 · Challenge 02: AI-Powered Export Documentation & Intelligence**
-Team Void — Aman Rane (lead) · Harsh Gosavi, Atharva College of Engineering, University of Mumbai.
+Team Void — Aman Rane (lead) · Harsh Gosavi · Omkar Musale.
 
 A deterministic rule gate for Indian exporters. Tell it the product, the destination,
 what you already hold (IEC, AD Code, GST LUT, RCMC) and how you ship — it returns:
