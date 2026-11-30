@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ExportSarthi — Export Compliance &amp; Incentive Assistant</title>
+<meta name="description" content="LogiTHON 2026, Challenge 02 prototype: a deterministic rules gate that tells an Indian exporter exactly which documents, compliances and incentives apply to their shipment — every verdict cited.">
+<style>
+  :root{
+    --ink:#14202b; --ink-soft:#42566a; --paper:#f7f4ee; --card:#ffffff;
+    --line:#ddd5c6; --accent:#0d6e5f; --accent-dark:#084f44;
+    --block:#b3261e; --block-bg:#fbeae9; --warn:#8a5a00; --warn-bg:#fdf3dd;
+    --ok:#0d6e5f; --ok-bg:#e6f4f1; --saffron:#e07b24;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--paper);color:var(--ink);
+       font-family:-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
+       line-height:1.5}
+  header{
+    background:linear-gradient(120deg,#0b2e35,#0d6e5f);
+    color:#fff;padding:28px 20px 22px;
+  }
+  .wrap{max-width:1080px;margin:0 auto}
+  header .kicker{font-size:.72rem;letter-spacing:.28em;text-transform:uppercase;color:#ffd9ad}
+  header h1{font-size:clamp(1.7rem,4.5vw,2.5rem);font-weight:700;margin-top:6px}
+  header h1 span{color:#ffd9ad}
+  header p{max-width:720px;color:#d8e8e4;margin-top:8px;font-size:.98rem}
+  .badges{margin-top:14px;display:flex;gap:8px;flex-wrap:wrap}
+  .badges span{border:1px solid rgba(255,255,255,.4);border-radius:999px;
+    padding:3px 12px;font-size:.75rem;letter-spacing:.06em}
+  main{padding:24px 20px 40px}
+  .grid{display:grid;grid-template-columns:380px 1fr;gap:22px;align-items:start}
+  @media (max-width:880px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;
+    padding:20px;box-shadow:0 2px 10px rgba(20,32,43,.05)}
+  .card h2{font-size:1rem;letter-spacing:.04em;margin-bottom:4px}
+  .card .sub{font-size:.85rem;color:var(--ink-soft);margin-bottom:14px}
+  label.f{display:block;font-size:.82rem;font-weight:600;margin:14px 0 6px}
+  select{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;
+    font-size:.95rem;background:#fff;color:var(--ink)}
+  fieldset{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-top:14px}
+  legend{font-size:.82rem;font-weight:600;padding:0 6px}
+  .check{display:flex;gap:9px;align-items:flex-start;font-size:.9rem;padding:5px 0;cursor:pointer}
+  .check input{margin-top:3px}
+  .seg{display:flex;gap:8px;flex-wrap:wrap}
+  .seg button{border:1px solid var(--line);background:#fff;border-radius:999px;
+    padding:6px 14px;font-size:.85rem;cursor:pointer;color:var(--ink)}
+  .seg button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+  .run{width:100%;margin-top:20px;background:var(--accent);color:#fff;border:0;
+    border-radius:9px;padding:13px;font-size:1rem;font-weight:600;cursor:pointer}
+  .run:hover{background:var(--accent-dark)}
+  .presets{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+  .presets button{flex:1;border:1px dashed var(--accent);color:var(--accent-dark);
+    background:var(--ok-bg);border-radius:8px;padding:8px;font-size:.8rem;cursor:pointer}
+  /* verdict */
+  .verdict{border-radius:12px;padding:18px 20px;margin-bottom:18px;border:1px solid}
+  .verdict h2{font-size:1.25rem;margin-bottom:4px}
+  .verdict p{font-size:.93rem}
+  .verdict.block{background:var(--block-bg);border-color:#eec5c2}
+  .verdict.warn{background:var(--warn-bg);border-color:#ecd9a8}
+  .verdict.ok{background:var(--ok-bg);border-color:#bfe0d9}
+  .scorebar{height:9px;background:rgba(20,32,43,.12);border-radius:99px;margin-top:12px;overflow:hidden}
+  .scorebar>div{height:100%;background:var(--accent);border-radius:99px;transition:width .4s}
+  /* result lists */
+  .rsec{margin-bottom:20px}
+  .rsec h3{font-size:.95rem;letter-spacing:.05em;text-transform:uppercase;
+    border-bottom:2px solid var(--ink);padding-bottom:6px;margin-bottom:10px}
+  .rsec h3 .n{color:var(--accent)}
+  .item{border:1px solid var(--line);border-left:4px solid var(--accent);
+    border-radius:8px;padding:11px 14px;margin-bottom:9px;background:#fff}
+  .item.block{border-left-color:var(--block)}
+  .item.warn{border-left-color:var(--saffron)}
+  .item h4{font-size:.97rem}
+  .item h4 .tag{font-size:.66rem;letter-spacing:.12em;padding:2px 8px;border-radius:99px;
+    vertical-align:middle;margin-left:8px;text-transform:uppercase}
+  .tag.b{background:var(--block-bg);color:var(--block)}
+  .tag.w{background:var(--warn-bg);color:var(--warn)}
+  .tag.g{background:var(--ok-bg);color:var(--accent-dark)}
+  .item p{font-size:.88rem;color:var(--ink-soft);margin-top:3px}
+  .item .basis{font-size:.76rem;color:var(--ink-soft);margin-top:6px;
+    border-top:1px dashed var(--line);padding-top:5px}
+  .item .basis b{color:var(--ink)}
+  .empty{color:var(--ink-soft);font-size:.92rem;padding:16px 4px}
+  footer{padding:0 20px 34px;color:var(--ink-soft);font-size:.8rem}
+  footer .wrap{border-top:1px solid var(--line);padding-top:14px}
+  @media print{ .no-print{display:none} body{background:#fff} }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="kicker">LogiTHON 2026 · Challenge 02 · Team Void</div>
+    <h1>Export<span>Sarthi</span></h1>
+    <p>An export compliance &amp; incentive assistant for Indian exporters. Tell it what you are
+       shipping, where, and what you already have — it returns the exact documents, compliance
+       duties and incentive schemes for that shipment. A deterministic rule gate decides;
+       every verdict cites its basis. No guesswork, no generic chatbot answers.</p>
+    <div class="badges">
+      <span>AI-Powered Export Documentation &amp; Intelligence</span>
+      <span>Rules gate · cited verdicts</span>
+      <span>Prototype — curated knowledge base</span>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="wrap grid">
+    <!-- ============ INPUT ============ -->
+    <section class="card no-print" aria-label="Shipment details">
+      <h2>Your shipment</h2>
+      <p class="sub">Four answers. The gate does the rest.</p>
+
+      <label class="f" for="product">What are you exporting?</label>
+      <select id="product">
+        <option value="garments">Readymade garments &amp; textiles</option>
+        <option value="pharma">Pharmaceuticals &amp; formulations</option>
+        <option value="auto">Auto components</option>
+        <option value="food">Processed food &amp; agri products</option>
+        <option value="electronics">Electronics &amp; electrical goods</option>
+        <option value="gems">Gems &amp; jewellery</option>
+        <option value="chemicals">Chemicals (industrial)</option>
+        <option value="engineering">Engineering goods &amp; machinery</option>
+      </select>
+
+      <label class="f" for="dest">Destination country</label>
+      <select id="dest">
+        <option value="uae">United Arab Emirates</option>
+        <option value="usa">United States</option>
+        <option value="germany">Germany (European Union)</option>
+        <option value="uk">United Kingdom</option>
+        <option value="singapore">Singapore</option>
+        <option value="australia">Australia</option>
+        <option value="bangladesh">Bangladesh</option>
+      </select>
+
+      <fieldset>
+        <legend>What do you already have? (tick all that apply)</legend>
+        <label class="check"><input type="checkbox" id="hasIEC"> Importer Exporter Code (IEC)</label>
+        <label class="check"><input type="checkbox" id="hasAD"> AD Code registered at your port of export</label>
+        <label class="check"><input type="checkbox" id="hasLUT"> GST LUT filed for this financial year</label>
+        <label class="check"><input type="checkbox" id="hasRCMC"> RCMC from an Export Promotion Council / FIEO</label>
+      </fieldset>
+
+      <label class="f">Is your firm an MSME (Udyam registered)?</label>
+      <div class="seg" role="group" aria-label="MSME">
+        <button type="button" id="msmeYes" aria-pressed="true">Yes</button>
+        <button type="button" id="msmeNo" aria-pressed="false">No</button>
+      </div>
+
+      <label class="f">Do you import inputs used in this product?</label>
+      <div class="seg" role="group" aria-label="Imported inputs">
+        <button type="button" id="impYes" aria-pressed="false">Yes</button>
+        <button type="button" id="impNo" aria-pressed="true">No</button>
+      </div>
+
+      <label class="f">Mode of transport</label>
+      <div class="seg" role="group" aria-label="Mode">
+        <button type="button" id="modeSea" aria-pressed="true">Sea</button>
+        <button type="button" id="modeAir" aria-pressed="false">Air</button>
+      </div>
+
+      <button class="run" id="runBtn" type="button">Run the compliance gate</button>
+      <div class="presets">
+        <button type="button" id="preset1">Demo: first-time garment exporter → UAE</button>
+        <button type="button" id="preset2">Demo: pharma exporter → USA</button>
+      </div>
+    </section>
+
+    <!-- ============ OUTPUT ============ -->
+    <section aria-label="Results" aria-live="polite">
+      <div id="verdictSlot">
+        <div class="card"><p class="empty">Your gate verdict, document checklist, compliance
+        duties and incentive map will appear here. In the demo scenarios, watch how a single
+        missing item — an IEC, an AD Code — blocks the whole shipment, and how the gate
+        separates <b>“cannot ship”</b> from <b>“can ship, but money left on the table.”</b></p></div>
+      </div>
+      <div id="results"></div>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    Prototype built for LogiTHON 2026 Round 1 (Team Void: Aman Rane, Harsh Gosavi).
+    Knowledge base curated from the Foreign Trade Policy 2023, DGFT, Customs/ICEGATE practice,
+    RBI/FEMA realisation rules and India's FTA texts (UAE CEPA, Australia ECTA). Incentive
+    rates are notified per HS code and change by notification — the assistant always points to
+    the live source instead of quoting a stale number. This prototype is decision support,
+    not legal advice.
+  </div>
+</footer>
+
+<script>
+"use strict";
+/* =====================================================================
+   ExportSarthi rule gate.
+   Design rule (the Release Gate pattern): the rules are DATA, the engine
+   is deterministic, and an item is only shown with its basis attached.
+   level: "block" = shipment cannot be filed; "warn" = ships, but a duty
+   or money is at risk; "info" = applies / good to claim.
+   ===================================================================== */
+
+const state = { msme:true, importedInputs:false, mode:"sea" };
+
+function segWire(yesId, noId, key){
+  const y = document.getElementById(yesId), n = document.getElementById(noId);
+  function set(v){ state[key]=v; y.setAttribute("aria-pressed", String(v)); n.setAttribute("aria-pressed", String(!v)); }
+  y.addEventListener("click", ()=>set(true));
+  n.addEventListener("click", ()=>set(false));
+  return set;
+}
+const setMsme = segWire("msmeYes","msmeNo","msme");
+const setImp  = segWire("impYes","impNo","importedInputs");
+(function(){
+  const s = document.getElementById("modeSea"), a = document.getElementById("modeAir");
+  function set(m){ state.mode=m; s.setAttribute("aria-pressed", String(m==="sea")); a.setAttribute("aria-pressed", String(m==="air")); }
+  s.addEventListener("click", ()=>set("sea"));
+  a.addEventListener("click", ()=>set("air"));
+})();
+
+const DEST = {
+  uae:      { name:"the UAE",        fta:"India–UAE CEPA (in force 1 May 2022)" },
+  usa:      { name:"the USA",        fta:null },
+  germany:  { name:"Germany (EU)",   fta:null },
+  uk:       { name:"the UK",         fta:null },
+  singapore:{ name:"Singapore",      fta:"India–Singapore CECA" },
+  australia:{ name:"Australia",      fta:"India–Australia ECTA (in force 29 Dec 2022)" },
+  bangladesh:{ name:"Bangladesh",    fta:null }
+};
+
+/* ---------- document rules ---------- */
+function docRules(c){
+  const D = [];
+  const sea = c.mode === "sea";
+  D.push({t:"Commercial Invoice & Packing List", level:"info",
+    d:"The core trade documents: description, quantity, value, marks. Every other document is checked against these two.",
+    b:"Customs practice; Shipping Bill data must match (Customs Act, 1962)"});
+  D.push({t:"Shipping Bill (filed on ICEGATE)", level:"info",
+    d:"The export declaration itself, filed electronically through your Customs House Agent. It is also the document that triggers RoDTEP and drawback credit.",
+    b:"Customs Act, 1962 · ICEGATE"});
+  D.push({t: sea ? "Bill of Lading" : "Airway Bill", level:"info",
+    d: sea ? "Issued by the shipping line after loading; the buyer needs it to claim the goods."
+           : "Issued by the airline/forwarder after uplift; proof of carriage for air cargo.",
+    b:"Carrier document · Multimodal Transportation of Goods Act / IATA practice"});
+  if (c.dest.fta){
+    D.push({t:"Preferential Certificate of Origin", level:"warn",
+      d:"Without this, your buyer pays full MFN duty in " + c.dest.name + " and the FTA price advantage of your product disappears. Issued through EIC/agency on the e-CoO platform.",
+      b:c.dest.fta + " · DGFT e-CoO"});
+  } else {
+    D.push({t:"Certificate of Origin (non-preferential)", level:"info",
+      d:"Certifies the goods are of Indian origin. Issued by chambers of commerce and DGFT-authorised agencies.",
+      b:"DGFT · Handbook of Procedures 2023"});
+  }
+  D.push({t:"Marine / cargo insurance certificate", level:"warn",
+    d:"If your contract term (CIF/CIP) puts transit risk on you, an uninsured loss is your loss. Buyers on other terms still ask for it.",
+    b:"INCOTERMS 2020 allocation of risk"});
+  if (c.product === "food"){
+    D.push({t:"Phytosanitary Certificate", level:"block",
+      d:"Mandatory for plant and plant-based products: certifies the consignment is pest-free. Issued after inspection by the Plant Quarantine authorities.",
+      b:"Destructive Insects & Pests Act · DPPQS, Ministry of Agriculture"});
+    D.push({t:"FSSAI Central Licence & lab reports", level:"block",
+      d:"Processed food exports need an FSSAI central licence, and most buyers/destinations require product lab analysis reports.",
+      b:"Food Safety and Standards Act, 2006 · FSSAI"});
+  }
+  if (c.product === "pharma"){
+    D.push({t:"Manufacturing Drug Licence & product registration", level:"block",
+      d:"The exporting unit's manufacturing licence (State FDA/CDSCO) and, for regulated destinations, product registration in the destination market must predate the shipment.",
+      b:"Drugs & Cosmetics Act, 1940 · CDSCO"});
+  }
+  if (c.product === "gems"){
+    D.push({t:"Kimberley Process Certificate (rough diamonds only)", level:"warn",
+      d:"Applies if the consignment includes rough diamonds; polished stones and jewellery move without it.",
+      b:"Kimberley Process Certification Scheme · DGFT"});
+  }
+  D.push({t:"e-BRC / FIRA — after you are paid", level:"info",
+    d:"Export proceeds must be realised and the electronic Bank Realisation Certificate issued against the Shipping Bill; open e-BRCs block future incentives and invite FEMA scrutiny.",
+    b:"RBI Master Direction on Export of Goods & Services (FEMA) — realisation within 9 months"});
+  return D;
+}
+
+/* ---------- compliance rules ---------- */
+function compRules(c){
+  const K = [];
+  if (!c.hasIEC) K.push({t:"No IEC — you cannot export at all", level:"block",
+    d:"An Importer Exporter Code is the first licence of Indian trade: no Shipping Bill can be filed without one. It is a one-time, online DGFT issue against your PAN.",
+    b:"Foreign Trade (Development & Regulation) Act · DGFT"});
+  if (!c.hasAD) K.push({t:"AD Code not registered at this port", level:"block",
+    d:"The Authorised Dealer code links your bank to the customs port. A Shipping Bill filed at a port where your AD Code is not registered will not process, and incentive credit has nowhere to land.",
+    b:"ICEGATE / Customs EDI practice"});
+  if (!c.hasLUT) K.push({t:"No GST LUT on file", level:"warn",
+    d:"Without a Letter of Undertaking for this financial year you must either pay IGST on the export invoice (and claim refund later) or ship under bond. Filing the LUT keeps exports zero-rated without blocking working capital.",
+    b:"CGST Rules, Rule 96A · GST on exports"});
+  if (!c.hasRCMC) K.push({t:"No RCMC — incentives and council support at risk", level:"warn",
+    d:"A Registration-Cum-Membership Certificate from your Export Promotion Council (or FIEO) is required to claim most FTP benefits and is the council's record of you as an exporter.",
+    b:"FTP 2023 · Handbook of Procedures"});
+  if (c.product === "food") K.push({t:"APEDA registration for scheduled products", level:"warn",
+    d:"Scheduled agri and processed-food products are monitored by APEDA; exporters of scheduled products must register with it.",
+    b:"APEDA Act, 1985"});
+  if (c.product === "pharma" && c.destKey === "usa") K.push({t:"US FDA: establishment registration & drug listing", level:"block",
+    d:"Drug products for the US market require the manufacturer's FDA establishment registration and product listing before marketing; unlisted products are refused.",
+    b:"US FD&C Act · US FDA"});
+  if (c.product === "food" && c.destKey === "usa") K.push({t:"US FDA: facility registration & Prior Notice", level:"block",
+    d:"Food facilities must be registered with the US FDA and every shipment needs a Prior Notice filing before arrival.",
+    b:"US FSMA · US FDA"});
+  if (c.destKey === "germany"){
+    if (c.product === "electronics" || c.product === "engineering") K.push({t:"EU CE marking (and RoHS for electronics)", level:"block",
+      d:"Machinery and electronics cannot be placed on the EU market without conformity assessment and CE marking; the EU importer will demand the Declaration of Conformity.",
+      b:"EU Machinery Regulation / LVD · EMC · RoHS"});
+    if (c.product === "chemicals") K.push({t:"EU REACH — data duties travel with the goods", level:"warn",
+      d:"REACH registration sits with the EU importer, but only your composition data can support it; expect detailed substance disclosure demands.",
+      b:"EU REACH Regulation (EC) 1907/2006"});
+    if (c.product === "garments") K.push({t:"EU textile labelling", level:"warn",
+      d:"Fibre-composition labelling in the prescribed format is mandatory for textiles sold in the EU; wrong labels are a market-surveillance finding.",
+      b:"EU Regulation 1007/2011 on textile fibre names"});
+  }
+  if ((c.product === "chemicals" || c.product === "engineering")) K.push({t:"SCOMET check — is your item dual-use?", level:"warn",
+    d:"India controls export of dual-use goods and technologies. If your item (or its specs) appears on the SCOMET list, a DGFT authorisation is needed before shipment.",
+    b:"FTP 2023 · SCOMET list (Appendix 3, Schedule 2 ITC(HS))"});
+  if (c.destKey === "uk" && (c.product === "electronics" || c.product === "engineering")) K.push({t:"UKCA / UK conformity", level:"warn",
+    d:"Great Britain runs its own conformity regime (UKCA) alongside recognised CE for many goods; confirm which mark your buyer's specification demands.",
+    b:"UK product safety regime · UKCA"});
+  return K;
+}
+
+/* ---------- incentive rules ---------- */
+function incRules(c){
+  const I = [];
+  I.push({t:"RoDTEP — remission of embedded taxes", level:"info",
+    d:"Refunds duties and taxes embedded in the exported product (fuel, electricity, mandi tax…) that no other scheme returns. Credited as e-scrips against the Shipping Bill — but only if the RoDTEP declaration is made at filing.",
+    b:"FTP 2023 · RoDTEP scheme — rates notified per HS code; verify yours in ICEGATE before quoting a price"});
+  I.push({t:"Duty Drawback (All Industry Rates)", level:"info",
+    d:"Returns customs duty paid on imported inputs at notified All Industry Rates, claimed in the Shipping Bill itself. If your actual duty incidence is higher, a brand-rate fixation is possible.",
+    b:"Customs & Central Excise Duties Drawback Rules, 2017"});
+  if (c.importedInputs) I.push({t:"Advance Authorisation — duty-free inputs", level:"info",
+    d:"You import inputs, so you can import them at zero customs duty against a future export obligation, instead of paying duty and waiting for drawback. The gate flags this because most first-time exporters never apply.",
+    b:"FTP 2023, Chapter 4 · DGFT"});
+  I.push({t:"EPCG — machinery at zero duty", level:"info",
+    d:"Capital goods for production can be imported at zero customs duty against an export obligation (6× the duty saved, over 6 years). Relevant when you next upgrade plant, not per-shipment.",
+    b:"FTP 2023, Chapter 5 · DGFT"});
+  if (c.msme) I.push({t:"Interest Equalisation on export credit", level:"info",
+    d:"As an MSME, your pre- and post-shipment rupee export credit can carry an interest equalisation benefit on eligible tariff lines — ask your bank to apply it; it is not automatic on every line.",
+    b:"Interest Equalisation Scheme · DGFT/RBI — confirm current validity window and line eligibility with your bank"});
+  I.push({t:"Status Holder & self-certification benefits", level:"info",
+    d:"Export performance earns Status Holder recognition (One Star and above), which unlocks self-certification of origin under FTAs and faster customs facilitation.",
+    b:"FTP 2023, Chapter 1 · DGFT"});
+  I.push({t:"ECGC cover — insure the buyer's default", level:"info",
+    d:"Not a subsidy, but money: export credit insurance covers non-payment by the foreign buyer, and banks lend more readily against covered receivables.",
+    b:"ECGC Ltd. (Govt. of India)"});
+  if (c.dest.fta) I.push({t:"FTA price advantage — quote it in your price", level:"info",
+    d:"Under " + c.dest.fta + ", your buyer saves the preferential-duty margin. Exporters who surface this number in negotiation win orders at the same FOB price.",
+    b:c.dest.fta});
+  return I;
+}
+
+/* ---------- the gate ---------- */
+function runGate(){
+  const c = {
+    product: document.getElementById("product").value,
+    destKey: document.getElementById("dest").value,
+    hasIEC: document.getElementById("hasIEC").checked,
+    hasAD: document.getElementById("hasAD").checked,
+    hasLUT: document.getElementById("hasLUT").checked,
+    hasRCMC: document.getElementById("hasRCMC").checked,
+    msme: state.msme, importedInputs: state.importedInputs, mode: state.mode
+  };
+  c.dest = DEST[c.destKey];
+
+  const docs = docRules(c), comps = compRules(c), incs = incRules(c);
+  const blockers = comps.filter(x=>x.level==="block").length +
+                   docs.filter(x=>x.level==="block").length;
+  const warnings = comps.filter(x=>x.level==="warn").length +
+                   docs.filter(x=>x.level==="warn").length;
+
+  const haveCount = [c.hasIEC,c.hasAD,c.hasLUT,c.hasRCMC].filter(Boolean).length;
+  const score = Math.round((haveCount/4)*100);
+
+  const v = document.getElementById("verdictSlot");
+  let cls, head, line;
+  if (blockers > 0){
+    cls = "block"; head = "⛔ Gate verdict: BLOCKED — " + blockers + " item(s) stop this shipment";
+    line = "These are not paperwork niceties: the Shipping Bill cannot be filed or the goods will be refused until each blocker is cleared. Everything below the blockers can be prepared in parallel.";
+  } else if (warnings > 0){
+    cls = "warn"; head = "⚠ Gate verdict: CAN SHIP — with " + warnings + " warning(s)";
+    line = "Nothing stops the shipment, but each warning below is a duty, a refund or an incentive at risk. Clear them before the vessel sails, not after.";
+  } else {
+    cls = "ok"; head = "✔ Gate verdict: READY TO FILE";
+    line = "All gate items are in place for this profile. The incentive map below is the money most exporters leave unclaimed on exactly this shipment.";
+  }
+  v.innerHTML = '<div class="verdict ' + cls + '"><h2>' + head + '</h2><p>' + line + '</p>' +
+    '<p style="margin-top:8px">Exporter readiness (IEC · AD Code · LUT · RCMC): <b>' + haveCount + ' of 4</b></p>' +
+    '<div class="scorebar"><div style="width:' + score + '%"></div></div></div>';
+
+  function renderList(title, items, note){
+    if (!items.length) return "";
+    let h = '<div class="rsec"><h3>' + title + ' <span class="n">(' + items.length + ')</span></h3>';
+    for (const it of items){
+      const tag = it.level === "block" ? '<span class="tag b">Blocker</span>'
+                : it.level === "warn" ? '<span class="tag w">Warning</span>'
+                : '<span class="tag g">Applies</span>';
+      h += '<div class="item ' + (it.level==="block"?"block":it.level==="warn"?"warn":"") + '">' +
+           '<h4>' + it.t + tag + '</h4><p>' + it.d + '</p>' +
+           '<p class="basis"><b>Basis:</b> ' + it.b + '</p></div>';
+    }
+    if (note) h += '<p class="empty">' + note + '</p>';
+    return h + '</div>';
+  }
+
+  document.getElementById("results").innerHTML =
+    renderList("Compliance gate", comps) +
+    renderList("Documents for this shipment", docs) +
+    renderList("Incentives & money on the table", incs,
+      "Every incentive above is claimed through the Shipping Bill or a DGFT application — none of them arrive on their own.");
+  document.getElementById("verdictSlot").scrollIntoView({behavior:"smooth", block:"start"});
+}
+
+document.getElementById("runBtn").addEventListener("click", runGate);
+
+/* ---------- demo presets ---------- */
+function setChecks(o){
+  document.getElementById("hasIEC").checked = !!o.iec;
+  document.getElementById("hasAD").checked = !!o.ad;
+  document.getElementById("hasLUT").checked = !!o.lut;
+  document.getElementById("hasRCMC").checked = !!o.rcmc;
+}
+document.getElementById("preset1").addEventListener("click", ()=>{
+  document.getElementById("product").value = "garments";
+  document.getElementById("dest").value = "uae";
+  setChecks({iec:true, ad:false, lut:false, rcmc:false});
+  setMsme(true); setImp(false); runGate();
+});
+document.getElementById("preset2").addEventListener("click", ()=>{
+  document.getElementById("product").value = "pharma";
+  document.getElementById("dest").value = "usa";
+  setChecks({iec:true, ad:true, lut:true, rcmc:true});
+  setMsme(false); setImp(true); runGate();
+});
+</script>
+</body>
+</html>
