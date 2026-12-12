@@ -553,8 +553,12 @@ def extract_verified_content(
             document_type=document.document_type,
             segments=ingestion.segments,
         )
-    except AIProviderError:
-        raise
+    except AIProviderError as exc:
+        obligations = propose_obligations_from_segments(document.id, ingestion.segments)
+        ingestion.warnings.append(
+            f"AI extraction unavailable ({exc}); deterministic clause proposals only."
+        )
+        return ingestion, [], obligations, False
 
     facts, obligations, verification_warnings, has_amendment_signal = verify_ai_proposals(
         document.id,

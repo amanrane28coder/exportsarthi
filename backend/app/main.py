@@ -65,7 +65,10 @@ ai_provider: DocumentAIProvider | None = build_ai_provider(settings)
 
 app = FastAPI(title="ExportSarthi API", version="0.2.0")
 app.include_router(build_operations_router(repository))
-app.include_router(create_vachan_router(lambda: build_vachan_service(repository)), prefix="/api/v1")
+# Build once: in DEMO_MODE the Vachan repository keeps processing/version state
+# in memory; rebuilding per request loses it and extract 404s after upload.
+vachan_service = build_vachan_service(repository)
+app.include_router(create_vachan_router(lambda: vachan_service), prefix="/api/v1")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[origin.strip() for origin in settings.cors_origins.split(",")],

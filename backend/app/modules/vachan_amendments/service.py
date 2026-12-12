@@ -245,22 +245,36 @@ class VachanService:
                         "AI_PROVIDER=none; deterministic clause proposals only. No facts were inferred."
                     )
             else:
-                payload = self.ai_provider.extract_document(
-                    filename=document.filename,
-                    document_type=document.document_type,
-                    segments=parsed.segments,
-                )
-                (
-                    facts,
-                    obligations,
-                    verification_warnings,
-                    evidence_locations,
-                ) = verify_payload(
-                    document_id,
-                    parsed.segments,
-                    payload,
-                )
-                warnings.extend(verification_warnings)
+                try:
+                    payload = self.ai_provider.extract_document(
+                        filename=document.filename,
+                        document_type=document.document_type,
+                        segments=parsed.segments,
+                    )
+                except AIProviderError as exc:
+                    # Fast deterministic fallback: never leave the user buffering
+                    # on a slow/unavailable AI provider.
+                    facts = []
+                    obligations, evidence_locations = deterministic_obligations(
+                        document_id,
+                        parsed.segments,
+                    )
+                    warnings.append(
+                        f"AI extraction unavailable ({exc}); deterministic clause "
+                        "proposals only. No facts were inferred."
+                    )
+                else:
+                    (
+                        facts,
+                        obligations,
+                        verification_warnings,
+                        evidence_locations,
+                    ) = verify_payload(
+                        document_id,
+                        parsed.segments,
+                        payload,
+                    )
+                    warnings.extend(verification_warnings)
 
             previous_version = self.repository.get_version(document_id)
             amendment = None

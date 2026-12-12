@@ -221,7 +221,7 @@ def test_eml_upload_retains_attachment_names_in_amendment_history():
     assert history["versions"][0]["attachment_names"] == ["po-revised.xlsx"]
 
 
-def test_nvidia_failure_is_recorded_and_extract_route_can_retry():
+def test_nvidia_failure_falls_back_to_deterministic_extraction():
     class RetryProvider:
         calls = 0
 
@@ -262,11 +262,14 @@ def test_nvidia_failure_is_recorded_and_extract_route_can_retry():
     )
     retried = client.post(extract_url)
 
-    assert failed.status_code == 503
-    assert status_after_failure.json()["status"] == "failed"
+    # AI failure must not leave the user buffering: deterministic fallback.
+    assert failed.status_code == 200
+    assert any(
+        "deterministic clause" in warning for warning in failed.json()["warnings"]
+    )
+    assert status_after_failure.json()["status"] in {"extracted", "needs_review"}
     assert retried.status_code == 200
-    assert retried.json()["attempt_count"] == 2
-    assert provider.calls == 2
+    assert provider.calls == 1
 
 
 def test_explicit_amendment_supersession_requires_human_approval_and_records_history():

@@ -412,7 +412,7 @@ def test_missing_and_ambiguous_quotations_are_rejected_and_idempotency_is_preser
     engine.dispose()
 
 
-def test_ai_provider_failure_and_corrupt_files_mark_document_failed(monkeypatch):
+def test_ai_provider_failure_falls_back_and_corrupt_files_mark_document_failed(monkeypatch):
     client = TestClient(main.app)
 
     class FailingProvider:
@@ -425,10 +425,15 @@ def test_ai_provider_failure_and_corrupt_files_mark_document_failed(monkeypatch)
     monkeypatch.setattr(main, "ai_provider", FailingProvider())
     ship_id, doc_id = _create_shipment_and_upload(client, "po.txt", b"Buyer: Test Co", "text/plain")
     failed = client.post(f"/api/v1/shipments/{ship_id}/documents/{doc_id}/extract")
-    assert failed.status_code == 502
-    assert failed.json()["detail"]["error"] == "ai_provider_error"
+    assert failed.status_code == 200
+    assert any(
+        "deterministic clause" in warning for warning in failed.json()["warnings"]
+    )
     workspace = client.get(f"/api/v1/shipments/{ship_id}/workspace").json()
-    assert workspace["documents"][0]["processing_status"] == "failed"
+    assert workspace["documents"][0]["processing_status"] in {
+        "extracted",
+        "needs_review",
+    }
 
     monkeypatch.setattr(main, "ai_provider", None)
     ship_bad, doc_bad = _create_shipment_and_upload(client, "bad.pdf", b"not a pdf", "application/pdf")

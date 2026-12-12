@@ -365,14 +365,30 @@ const baseUrl =
   import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '') ??
   'http://localhost:8000/api/v1'
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${baseUrl}${path}`, {
-    ...init,
-    headers: {
-      Accept: 'application/json',
-      ...init?.headers,
-    },
-  })
+async function request<T>(
+  path: string,
+  init?: RequestInit,
+  timeoutMs = 30000,
+): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch(`${baseUrl}${path}`, {
+      ...init,
+      signal: init?.signal ?? AbortSignal.timeout(timeoutMs),
+      headers: {
+        Accept: 'application/json',
+        ...init?.headers,
+      },
+    })
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'TimeoutError') {
+      throw new Error(
+        `Request timed out after ${Math.round(timeoutMs / 1000)}s. ` +
+          'The document is saved — retry Extract, or check the backend is running.',
+      )
+    }
+    throw error
+  }
 
   if (!response.ok) {
     const body = await response.text()
@@ -569,6 +585,7 @@ export const api = {
     request<ExtractionResult>(
       `/shipments/${encodeURIComponent(shipmentId)}/documents/${encodeURIComponent(documentId)}/extract`,
       { method: 'POST' },
+      30000,
     ),
   resolveAmendment: (
     shipmentId: string,

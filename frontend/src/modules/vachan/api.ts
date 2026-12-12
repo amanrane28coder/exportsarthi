@@ -22,13 +22,25 @@ async function request<T>(
   path: string,
   init?: RequestInit,
 ): Promise<T> {
-  const response = await fetch(`${baseUrl}${path}`, {
-    ...init,
-    headers: {
-      Accept: 'application/json',
-      ...init?.headers,
-    },
-  })
+  let response: Response
+  try {
+    response = await fetch(`${baseUrl}${path}`, {
+      ...init,
+      signal: init?.signal ?? AbortSignal.timeout(30000),
+      headers: {
+        Accept: 'application/json',
+        ...init?.headers,
+      },
+    })
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'TimeoutError') {
+      throw new Error(
+        'Extraction timed out after 30s. The document is saved — retry, ' +
+          'or check the backend/AI provider.',
+      )
+    }
+    throw error
+  }
   if (!response.ok) {
     const body = await response.text()
     let message = body || `Request failed (${response.status})`

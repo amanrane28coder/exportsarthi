@@ -191,11 +191,20 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
     },
   })
   const uploadDocument = useMutation({
-    mutationFn: () =>
-      api.uploadDocument(selectedShipmentId as string, selectedFile as File, documentType),
+    mutationFn: async () => {
+      const document = await api.uploadDocument(
+        selectedShipmentId as string,
+        selectedFile as File,
+        documentType,
+      )
+      // Upload alone does nothing visible; extract immediately so a PO
+      // upload shows obligations instead of silently buffering.
+      return api.extractDocument(selectedShipmentId as string, document.id)
+    },
     onSuccess: () => {
       setSelectedFile(null)
       queryClient.invalidateQueries({ queryKey: ['workspace', selectedShipmentId] })
+      queryClient.invalidateQueries({ queryKey: ['obligations', selectedShipmentId] })
     },
   })
   const extractDocument = useMutation({
@@ -533,7 +542,7 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
                 <option value="other">Other</option>
               </select>
               <button type="submit" disabled={!selectedFile || uploadDocument.isPending}>
-                {uploadDocument.isPending ? 'Uploading…' : 'Upload document'}
+                {uploadDocument.isPending ? 'Uploading + extracting… (≤30s)' : 'Upload + extract'}
               </button>
             </form>
             <p className="muted">
@@ -556,7 +565,7 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
                       onClick={() => extractDocument.mutate({ shipmentId: selectedShipmentId as string, documentId: document.id })}
                     >
                       {extractDocument.isPending && extractDocument.variables?.documentId === document.id
-                        ? 'Extracting…'
+                        ? 'Extracting… (≤30s)'
                         : 'Extract facts'}
                     </button>
                   </article>
