@@ -366,7 +366,7 @@ Next action required from other agent: clarify the extraction-result empty state
   3. Live Supabase Storage check passed (`shipment-documents` private bucket reachable), while live `SUPABASE_DB_URL` in `backend/.env` fails `getaddrinfo` (unencoded `@` in password and direct DB host instead of Session pooler URI).
 
 HANDOFF: READY
-Commit SHA: pending commit/push in this turn (will record exact SHA in final response).
+Commit SHA: `4259caa` (follow-up status commit updates this SHA).
 Feature completed: Phase 1 NVIDIA-powered Document Intelligence, multi-format ingestion (PDF/DOCX/XLSX/CSV/EML/TXT), deterministic quote verification, OpenAPI 0.1.11, and frontend extraction UI integration.
 Files changed: `backend/app/ai/**`, `backend/app/ingestion.py`, `backend/app/domain/vachan.py`, `backend/app/config.py`, `backend/app/document_formats.py`, `backend/app/models.py`, `backend/app/main.py`, `backend/pyproject.toml`, `backend/.env.example`, `backend/tests/**`, `docs/contracts/openapi.yaml`, `frontend/src/**`, `HUMAN_ACTIONS.md`, `docs/coordination/backend-status.md`.
 Tests: backend 59 passed; OpenAPI 0.1.11 valid; frontend 11 passed, build and lint passed.
