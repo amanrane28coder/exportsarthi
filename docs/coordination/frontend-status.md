@@ -94,3 +94,39 @@ Feature completed: documents, amendments, exposures and impact graph now consume
 Files changed: `frontend/src/App.tsx`, `frontend/src/api/client.ts`, `frontend/src/api/client.test.ts`, `frontend/src/index.css`, `docs/coordination/frontend-status.md`.
 Tests: frontend 5 passed; build/lint passed; backend 45 passed; OpenAPI 0.1.8 valid.
 Next action required from backend agent: implement Supabase human setup/production persistence; frontend will integrate the same contract without storage assumptions.
+
+## Current handoff — API contract 0.1.9 frontend integration
+
+- Baseline: fetched and pulled `origin/Working-branch` at merge commit `481c0a8`; branch was current and clean.
+- Implementation commit: `5c4e57f` (`feat: connect shipment module workflows`).
+- Completed:
+  - Added typed `HealthResponse.storage` and distinct API, database and Storage health indicators.
+  - Added amendment resolution actions with reviewer notes and workspace/obligation refresh.
+  - Added feasibility plan task/dependency forms, date and task validation, scheduling result and critical-path/milestone views using the backend result.
+  - Added explicit Tithi event-date comparison controls and replay response rendering.
+  - Added penalty exposure creation from confirmed obligations; displays backend-provided amount, currency, formula and verification status.
+  - Added per-document extraction controls, pending/error states and source-grounded returned facts.
+  - Replaced the graph node list with a lazy-loaded interactive XYFlow view of backend-provided nodes and edges.
+  - Connected the modules to the shared workspace evaluation and added loading, empty, validation and error states.
+  - Added API request and module interaction tests. No frontend business-rule calculations were added.
+- Files changed: `frontend/src/App.tsx`, `frontend/src/App.test.tsx`, `frontend/src/api/client.ts`, `frontend/src/api/client.test.ts`, `frontend/src/index.css`, `frontend/src/ShipmentModulePanels.tsx`, `frontend/src/ShipmentModulePanels.test.tsx`, `frontend/src/ImpactGraphPanel.tsx`.
+- Packages: no package or lockfile changes; reused the existing XYFlow dependency.
+- Tests:
+  - `npm ci` — passed; npm reported 4 dependency audit findings (1 moderate, 2 high, 1 critical); no dependency changes or audit fixes were made.
+  - `npm test -- --run` — 3 test files, 10 tests passed.
+  - `npm run build` — passed; build reports a non-blocking upstream `react-compiler-runtime` directive warning.
+  - `npm run lint` — passed without warnings.
+  - `git diff --check` — passed.
+  - Browser smoke check: new shell and distinct health labels rendered; FastAPI on localhost:8000 was unavailable, so live API end-to-end validation could not be completed.
+- API contract: OpenAPI 3.1.0 / 0.1.9. Backend remains authoritative.
+- Post-merge plan: `docs/coordination/POST_MERGE_EXECUTION_PLAN.md` was not present in the fetched checkout; implementation followed the current team sync and OpenAPI contract.
+- Secrets: local root `.env` remains ignored and was not opened, copied or staged. Supabase privileged keys must remain backend-only.
+- Push status: pending at status-log update.
+
+HANDOFF: READY
+Commit SHA: `5c4e57f` (implementation; status update follows).
+Feature completed: contract 0.1.9 health, amendment, feasibility, Tithi, exposure, extraction, interactive graph and shared evaluation workflows.
+Files changed: frontend-owned files listed above.
+Tests: 10 frontend tests passed; build and lint passed.
+API contract version: 0.1.9.
+Next action required from backend agent: verify the frontend against a running demo FastAPI service, confirm health database/Storage values and the current PUT feasibility / POST exposure / extraction response payloads, then report any schema mismatch in backend status.
