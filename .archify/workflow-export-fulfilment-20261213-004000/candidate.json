@@ -1,0 +1,369 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Export Fulfilment: Evidence to Readiness",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "frontend": { "label": "Workspace UI" },
+        "backend": { "label": "FastAPI" },
+        "security": { "label": "Human review" },
+        "external": { "label": "Exporter" }
+      }
+    },
+    "output": ".archify/workflow-export-fulfilment-20261213-004000/export-fulfilment.html",
+    "repository": {
+      "url": "https://github.com/amanrane28coder/exportsarthi",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "2ffe2c02428eef2d6f5fee0e93b0d1fbdb20ad2f"
+    }
+  },
+  "lanes": [
+    {
+      "id": "operator",
+      "label": "Exporter / reviewer"
+    },
+    {
+      "id": "workspace",
+      "label": "React workspace"
+    },
+    {
+      "id": "backend",
+      "label": "FastAPI and deterministic services"
+    },
+    {
+      "id": "operations",
+      "label": "Operations service"
+    }
+  ],
+  "mainPath": [
+    "start",
+    "shipment",
+    "upload",
+    "store_document",
+    "extract",
+    "verify",
+    "human_review",
+    "evaluate",
+    "display"
+  ],
+  "nodes": [
+    {
+      "id": "start",
+      "lane": "operator",
+      "col": 0,
+      "type": "external",
+      "label": "Begin review",
+      "sublabel": "Existing shipment",
+      "width": 144,
+      "sources": [
+        {
+          "path": "frontend/src/App.tsx",
+          "line": 206,
+          "end_line": 257
+        }
+      ]
+    },
+    {
+      "id": "shipment",
+      "lane": "workspace",
+      "col": 0,
+      "type": "frontend",
+      "label": "Select shipment",
+      "sublabel": "Canonical record",
+      "width": 144,
+      "sources": [
+        {
+          "path": "frontend/src/App.tsx",
+          "line": 224,
+          "end_line": 257
+        }
+      ]
+    },
+    {
+      "id": "upload",
+      "lane": "workspace",
+      "col": 1,
+      "type": "frontend",
+      "label": "Upload documents",
+      "sublabel": "PO / email / docs",
+      "width": 144,
+      "sources": [
+        {
+          "path": "frontend/src/App.tsx",
+          "line": 285,
+          "end_line": 294
+        },
+        {
+          "path": "frontend/src/App.tsx",
+          "line": 845,
+          "end_line": 872
+        }
+      ]
+    },
+    {
+      "id": "store_document",
+      "lane": "backend",
+      "col": 2,
+      "type": "backend",
+      "label": "Preserve original",
+      "sublabel": "Hash and version",
+      "width": 144,
+      "sources": [
+        {
+          "path": "backend/app/modules/vachan_amendments/router.py",
+          "line": 46,
+          "end_line": 88
+        },
+        {
+          "path": "backend/app/modules/vachan_amendments/service.py",
+          "line": 95,
+          "end_line": 175
+        }
+      ]
+    },
+    {
+      "id": "extract",
+      "lane": "backend",
+      "col": 3,
+      "type": "backend",
+      "label": "Parse evidence",
+      "sublabel": "AI optional",
+      "width": 144,
+      "sources": [
+        {
+          "path": "backend/app/modules/vachan_amendments/service.py",
+          "line": 203,
+          "end_line": 235
+        },
+        {
+          "path": "backend/app/modules/vachan_amendments/service.py",
+          "line": 237,
+          "end_line": 277
+        },
+        {
+          "path": "backend/app/ai/factory.py",
+          "line": 11,
+          "end_line": 27
+        }
+      ]
+    },
+    {
+      "id": "verify",
+      "lane": "backend",
+      "col": 4,
+      "type": "backend",
+      "label": "Verify proposals",
+      "sublabel": "Source-grounded",
+      "width": 144,
+      "sources": [
+        {
+          "path": "backend/app/modules/vachan_amendments/service.py",
+          "line": 237,
+          "end_line": 277
+        }
+      ]
+    },
+    {
+      "id": "human_review",
+      "lane": "operator",
+      "col": 4,
+      "type": "security",
+      "label": "Confirm obligations",
+      "sublabel": "Ambiguity: review",
+      "width": 144,
+      "sources": [
+        {
+          "path": "backend/app/modules/vachan_amendments/router.py",
+          "line": 170,
+          "end_line": 217
+        }
+      ]
+    },
+    {
+      "id": "ops_input",
+      "lane": "operations",
+      "col": 2,
+      "type": "frontend",
+      "label": "Add milestones",
+      "sublabel": "Manual / source CSV",
+      "width": 144,
+      "sources": [
+        {
+          "path": "frontend/src/modules/operations/OperationsPanel.tsx",
+          "line": 158,
+          "end_line": 166
+        },
+        {
+          "path": "backend/app/modules/operations/router.py",
+          "line": 89,
+          "end_line": 99
+        },
+        {
+          "path": "backend/app/modules/operations/router.py",
+          "line": 40,
+          "end_line": 88
+        }
+      ]
+    },
+    {
+      "id": "schedule",
+      "lane": "operations",
+      "col": 3,
+      "type": "backend",
+      "label": "Replan schedule",
+      "sublabel": "Path, slack, risk",
+      "width": 144,
+      "sources": [
+        {
+          "path": "backend/app/modules/operations/router.py",
+          "line": 94,
+          "end_line": 115
+        },
+        {
+          "path": "backend/app/modules/operations/engine.py",
+          "line": 56,
+          "end_line": 120
+        }
+      ]
+    },
+    {
+      "id": "evaluate",
+      "lane": "backend",
+      "col": 5,
+      "type": "backend",
+      "label": "Assess readiness",
+      "sublabel": "Blockers, warnings",
+      "width": 144,
+      "sources": [
+        {
+          "path": "backend/app/main.py",
+          "line": 81,
+          "end_line": 180
+        },
+        {
+          "path": "backend/app/main.py",
+          "line": 515,
+          "end_line": 540
+        },
+        {
+          "path": "backend/app/main.py",
+          "line": 715,
+          "end_line": 770
+        }
+      ]
+    },
+    {
+      "id": "display",
+      "lane": "workspace",
+      "col": 5,
+      "type": "frontend",
+      "label": "Show verdict",
+      "sublabel": "Backend decision",
+      "width": 144,
+      "sources": [
+        {
+          "path": "frontend/src/App.tsx",
+          "line": 539,
+          "end_line": 565
+        },
+        {
+          "path": "frontend/src/App.tsx",
+          "line": 1044,
+          "end_line": 1050
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "to": "shipment",
+      "variant": "default"
+    },
+    {
+      "from": "shipment",
+      "to": "upload",
+      "label": "PO / buyer docs",
+      "variant": "emphasis"
+    },
+    {
+      "from": "upload",
+      "to": "store_document",
+      "label": "Original + version",
+      "variant": "default"
+    },
+    {
+      "from": "store_document",
+      "to": "extract",
+      "label": "Retrieve",
+      "variant": "default"
+    },
+    {
+      "from": "extract",
+      "to": "verify",
+      "label": "Evidence proposals",
+      "variant": "default"
+    },
+    {
+      "from": "verify",
+      "to": "human_review",
+      "label": "Proposed findings",
+      "variant": "security"
+    },
+    {
+      "from": "human_review",
+      "to": "evaluate",
+      "label": "Confirmed inputs",
+      "variant": "emphasis"
+    },
+    {
+      "from": "shipment",
+      "to": "ops_input",
+      "label": "Milestones / CSV",
+      "variant": "default",
+      "role": "branch"
+    },
+    {
+      "from": "ops_input",
+      "to": "schedule",
+      "label": "Milestones",
+      "variant": "default"
+    },
+    {
+      "from": "schedule",
+      "to": "evaluate",
+      "label": "Plan + impacts",
+      "variant": "default"
+    },
+    {
+      "from": "evaluate",
+      "to": "display",
+      "label": "Readiness response",
+      "variant": "emphasis",
+      "role": "return"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Decision boundary",
+      "items": [
+        "The backend computes readiness; the UI presents the response.",
+        "Unknown evidence remains unverifiable. The result is not a customs-clearance guarantee.",
+        "Tithi uses approved, event-dated rules; financial exposure is priced only when confirmed clause terms support it."
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Human checkpoints",
+      "items": [
+        "AI outputs are proposals, not approvals; deterministic proposals remain available when AI is off.",
+        "Supplier events and obligation amendments require review. Scanned PDFs or missing text stay in review."
+      ]
+    }
+  ]
+}
