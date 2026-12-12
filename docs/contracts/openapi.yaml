@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExportSarthi API
-  version: 0.1.4
+  version: 0.1.5
   description: Initial shared contract for React/Vite frontend and FastAPI backend. Backend is authoritative for business decisions.
 servers:
   - url: http://localhost:8000/api/v1
@@ -325,6 +325,22 @@ paths:
                   items:
                     type: array
                     items: {$ref: "#/components/schemas/Exposure"}
+    post:
+      tags: [Exposure]
+      operationId: createPenaltyExposure
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PenaltyExposureRequest"}
+      responses:
+        "201":
+          description: Priced confirmed clause or explicitly unpriced risk
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Exposure"}
+        "409": {description: Obligation is not confirmed or clause is ambiguous}
+        "422": {$ref: "#/components/responses/ValidationError"}
   /shipments/{shipment_id}/impact-graph:
     parameters:
       - $ref: "#/components/parameters/ShipmentId"
@@ -581,11 +597,18 @@ components:
         id: {type: string}
         obligation_id: {type: string}
         exposure_type: {type: string, enum: [confirmed_exposure, unpriced_risk, unverified_incentive, verified_incentive]}
-        currency: {type: string}
-        amount: {type: string, description: Decimal amount encoded as a string}
+        currency: {type: string, nullable: true}
+        amount: {type: string, nullable: true, description: Decimal amount encoded as a string}
         formula: {type: string}
         source: {$ref: "#/components/schemas/SourceReference"}
         verification_status: {type: string}
+        calculation_provenance: {type: string}
+    PenaltyExposureRequest:
+      type: object
+      required: [obligation_id]
+      properties:
+        obligation_id: {type: string, format: uuid}
+        delay_days: {type: integer, minimum: 0, description: User-provided delay duration}
     Evaluation:
       type: object
       required: [id, shipment_id, evaluated_at, verdict, blockers, warnings, unverifiable_items]

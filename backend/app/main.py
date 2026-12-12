@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -8,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import get_settings
 from app.domain.legacy_gate import evaluate_legacy_gate
 from app.domain.feasibility import InvalidDependencyGraph, plan_feasibility
+from app.domain.money import calculate_daily_penalty, parse_penalty_clause
 from app.domain.tithi import evaluate_at_event_date, replay_rules
 from app.domain.vachan import propose_obligations
 from app.models import (
@@ -15,20 +17,24 @@ from app.models import (
     AmendmentDecision,
     Document,
     Evaluation,
+    FinancialExposure,
+    Finding,
     FeasibilityPlanInput,
     Obligation,
+    PenaltyExposureRequest,
     Shipment,
     ShipmentCreate,
     ShipmentPatch,
     RuleReplayInput,
 )
 from app.repository import InMemoryRepository
+from app.domain.vachan import verify_quotation
 
 
 settings = get_settings()
 repository = InMemoryRepository()
 
-app = FastAPI(title="ExportSarthi API", version="0.1.4")
+app = FastAPI(title="ExportSarthi API", version="0.1.5")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[origin.strip() for origin in settings.cors_origins.split(",")],
@@ -36,6 +42,51 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+def evaluate_with_exposures(shipment: Shipment) -> Evaluation:
+    evaluation = evaluate_legacy_gate(shipment)
+    exposures = repository.list_exposures(shipment.id)
+    totals: dict[str, Decimal] = {}
+    unpriced = 0
+    for exposure in exposures:
+        if exposure.exposure_type not in {"confirmed_exposure", "verified_incentive"}:
+            if exposure.exposure_type == "unpriced_risk":
+                unpriced += 1
+            continue
+        if exposure.amount is None:
+            continue
+        try:
+            amount = Decimal(exposure.amount)
+        except InvalidOperation:
+            continue
+        currency = exposure.currency or "UNSPECIFIED"
+        totals[currency] = totals.get(currency, Decimal(0)) + amount
+    if unpriced:
+        evaluation = evaluation.model_copy(update={
+            "warnings": [
+                *evaluation.warnings,
+                Finding(
+                    code="UNPRICED_CONTRACTUAL_RISK",
+                    message=f"{unpriced} contractual risk item(s) do not have enough explicit terms to price.",
+                    severity="warning",
+                    basis="Buyer source clauses; missing financial terms remain unpriced",
+                ),
+            ],
+        })
+    return evaluation.model_copy(update={
+        "exposure_summary": {
+            "totals_by_currency": {
+                currency: (
+                    format(amount, "f")
+                    if "." in format(amount, "f")
+                    else f"{amount:.2f}"
+                )
+                for currency, amount in totals.items()
+            },
+            "unpriced_risk_count": unpriced,
+        },
+    })
 
 
 @app.get("/api/v1/health")
@@ -46,7 +97,7 @@ def health():
     return {
         "status": "ok",
         "service": "exportsarthi-fastapi",
-        "version": "0.1.4",
+        "version": "0.1.5",
         "database": database,
     }
 
@@ -84,7 +135,7 @@ def get_workspace(shipment_id: UUID):
     shipment = repository.get_shipment(shipment_id)
     if not shipment:
         raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Shipment was not found"})
-    evaluation = repository.latest_evaluation(shipment_id) or evaluate_legacy_gate(shipment)
+    evaluation = repository.latest_evaluation(shipment_id) or evaluate_with_exposures(shipment)
     return {
         "shipment": shipment,
         "documents": repository.list_documents(shipment_id),
@@ -102,7 +153,7 @@ def evaluate(shipment_id: UUID, payload: dict | None = None):
     shipment = repository.get_shipment(shipment_id)
     if not shipment:
         raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Shipment was not found"})
-    evaluation = evaluate_legacy_gate(shipment)
+    evaluation = evaluate_with_exposures(shipment)
     return repository.add_evaluation(shipment_id, evaluation)
 
 
@@ -158,6 +209,77 @@ def replay_tithi(shipment_id: UUID, payload: RuleReplayInput):
     )
     replay["event_type"] = payload.event_type
     return replay
+
+
+@app.get("/api/v1/shipments/{shipment_id}/exposures")
+def list_exposures(shipment_id: UUID):
+    shipment = repository.get_shipment(shipment_id)
+    if not shipment:
+        raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Shipment was not found"})
+    return {"items": repository.list_exposures(shipment_id)}
+
+
+@app.post("/api/v1/shipments/{shipment_id}/exposures", status_code=201)
+def create_penalty_exposure(shipment_id: UUID, payload: PenaltyExposureRequest):
+    shipment = repository.get_shipment(shipment_id)
+    if not shipment:
+        raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Shipment was not found"})
+    obligation = next(
+        (item for item in repository.list_obligations(shipment_id) if item.id == payload.obligation_id),
+        None,
+    )
+    if not obligation:
+        raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Obligation was not found"})
+    if obligation.confirmation_status != "confirmed":
+        raise HTTPException(status_code=409, detail={"error": "obligation_not_confirmed", "message": "Only human-confirmed buyer clauses can be priced"})
+
+    content = repository.get_document_content(UUID(obligation.source.document_id))
+    if content is None:
+        raise HTTPException(status_code=422, detail={"error": "source_unavailable", "message": "Original clause source is unavailable"})
+    try:
+        original_text = content.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(status_code=422, detail={"error": "source_unreadable", "message": "Original clause source is not UTF-8 text"}) from exc
+    clause = obligation.source.quoted_text
+    if not verify_quotation(original_text, clause):
+        raise HTTPException(status_code=422, detail={"error": "source_quote_mismatch", "message": "Stored penalty clause does not match the original source"})
+
+    percentage, explicit_terms = parse_penalty_clause(clause)
+    currency = shipment.currency
+    amount = None
+    exposure_type = "unpriced_risk"
+    verification_status = "unverified"
+    formula = "UNPRICED_RISK: explicit rate, daily basis, contract-value base, delay, or shipment amount is unresolved"
+    if (
+        explicit_terms
+        and percentage is not None
+        and payload.delay_days is not None
+        and shipment.contract_value is not None
+        and currency
+    ):
+        amount = calculate_daily_penalty(shipment.contract_value, percentage, payload.delay_days)
+        if amount is not None:
+            exposure_type = "confirmed_exposure"
+            verification_status = "verified"
+            formula = (
+                f"Decimal({shipment.contract_value}) * Decimal({percentage}) / 100 * "
+                f"{payload.delay_days}; delay_days provenance=USER_INPUT"
+            )
+
+    exposure = FinancialExposure(
+        shipment_id=shipment_id,
+        obligation_id=obligation.id,
+        exposure_type=exposure_type,
+        currency=currency,
+        amount=amount,
+        formula=formula,
+        source=obligation.source,
+        verification_status=verification_status,
+        calculation_provenance="USER_INPUT" if payload.delay_days is not None else None,
+    )
+    saved = repository.add_exposure(shipment_id, exposure)
+    repository.add_evaluation(shipment_id, evaluate_with_exposures(shipment))
+    return saved
 
 
 @app.post("/api/v1/shipments/{shipment_id}/documents", status_code=201)
@@ -359,7 +481,7 @@ def resolve_amendment(shipment_id: UUID, amendment_id: UUID, payload: AmendmentD
     if affected_obligation_ids:
         shipment = repository.get_shipment(shipment_id)
         if shipment:
-            repository.add_evaluation(shipment_id, evaluate_legacy_gate(shipment))
+            repository.add_evaluation(shipment_id, evaluate_with_exposures(shipment))
     return {
         "amendment": updated_amendment,
         "affected_obligation_ids": affected_obligation_ids,

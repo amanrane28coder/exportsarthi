@@ -57,9 +57,17 @@ create table if not exists public.statutory_rules (
   source_status text not null check (source_status in ('verified', 'disputed', 'stale'))
 );
 
+create table if not exists public.financial_exposures (
+  id uuid primary key default gen_random_uuid(),
+  shipment_id uuid not null references public.shipments(id) on delete cascade,
+  obligation_id uuid references public.obligations(id) on delete set null,
+  exposure_json jsonb not null
+);
+
 alter table public.shipments enable row level security;
 alter table public.documents enable row level security;
 alter table public.source_references enable row level security;
 alter table public.extracted_facts enable row level security;
 alter table public.obligations enable row level security;
 alter table public.statutory_rules enable row level security;
+alter table public.financial_exposures enable row level security;

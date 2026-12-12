@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import Protocol
 from uuid import UUID, uuid4
 
-from app.models import Amendment, Document, Evaluation, Obligation, Shipment, StatutoryRule
+from app.models import Amendment, Document, Evaluation, FinancialExposure, Obligation, Shipment, StatutoryRule
 
 
 class Repository(Protocol):
@@ -26,6 +26,8 @@ class Repository(Protocol):
     def get_feasibility(self, shipment_id: UUID) -> dict | None: ...
     def add_statutory_rule(self, rule: StatutoryRule) -> StatutoryRule: ...
     def list_statutory_rules(self) -> list[StatutoryRule]: ...
+    def add_exposure(self, shipment_id: UUID, exposure: FinancialExposure) -> FinancialExposure: ...
+    def list_exposures(self, shipment_id: UUID) -> list[FinancialExposure]: ...
 
 
 class InMemoryRepository:
@@ -38,6 +40,7 @@ class InMemoryRepository:
         self.amendments: dict[UUID, list[Amendment]] = {}
         self.feasibility: dict[UUID, dict] = {}
         self.statutory_rules: dict[str, StatutoryRule] = {}
+        self.exposures: dict[UUID, list[FinancialExposure]] = {}
 
     def list_shipments(self, search: str | None = None, limit: int = 20) -> list[Shipment]:
         values = list(self.shipments.values())
@@ -149,3 +152,10 @@ class InMemoryRepository:
 
     def list_statutory_rules(self) -> list[StatutoryRule]:
         return list(self.statutory_rules.values())
+
+    def add_exposure(self, shipment_id: UUID, exposure: FinancialExposure) -> FinancialExposure:
+        self.exposures.setdefault(shipment_id, []).append(exposure)
+        return exposure
+
+    def list_exposures(self, shipment_id: UUID) -> list[FinancialExposure]:
+        return list(self.exposures.get(shipment_id, []))

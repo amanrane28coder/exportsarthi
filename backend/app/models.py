@@ -165,6 +165,29 @@ class RuleReplayInput(BaseModel):
     event_type: str | None = None
 
 
+class PenaltyExposureRequest(BaseModel):
+    obligation_id: UUID
+    delay_days: int | None = Field(default=None, ge=0)
+
+
+class FinancialExposure(BaseModel):
+    id: UUID = Field(default_factory=uuid4)
+    shipment_id: UUID
+    obligation_id: UUID | None = None
+    exposure_type: Literal[
+        "confirmed_exposure",
+        "unpriced_risk",
+        "unverified_incentive",
+        "verified_incentive",
+    ]
+    currency: str | None = None
+    amount: str | None = None
+    formula: str
+    source: SourceReference
+    verification_status: str
+    calculation_provenance: str | None = None
+
+
 class Finding(BaseModel):
     code: str
     message: str

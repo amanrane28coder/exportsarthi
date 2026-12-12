@@ -232,3 +232,84 @@ def test_tithi_replay_uses_effective_date_and_retains_source_reference():
     assert result["changes"][0]["change"] == "newly_applicable"
     assert result["evaluation_after"]["verdict"] == "needs_review"
     assert result["evaluation_after"]["unverifiable_items"][0]["basis"].startswith("SYNTHETIC-TEST-ONLY")
+
+
+def test_money_at_risk_prices_only_confirmed_source_clause():
+    created = client.post("/api/v1/shipments", json={
+        "buyer_name": "Money Buyer",
+        "product_description": "garments",
+        "destination_country": "UAE",
+        "currency": "USD",
+        "contract_value": "21000",
+    })
+    shipment_id = created.json()["id"]
+    uploaded = client.post(
+        f"/api/v1/shipments/{shipment_id}/documents",
+        data={"document_type": "purchase_order"},
+        files={
+            "file": (
+                "penalty.txt",
+                b"Penalty: 1% per day of contract value for late delivery.",
+                "text/plain",
+            )
+        },
+    )
+    document_id = uploaded.json()["id"]
+    extraction = client.post(
+        f"/api/v1/shipments/{shipment_id}/documents/{document_id}/extract"
+    ).json()
+    obligation = extraction["candidate_obligations"][0]
+    assert obligation["obligation_type"] == "financial"
+
+    unconfirmed = client.post(
+        f"/api/v1/shipments/{shipment_id}/exposures",
+        json={"obligation_id": obligation["id"], "delay_days": 2},
+    )
+    assert unconfirmed.status_code == 409
+
+    client.patch(
+        f"/api/v1/shipments/{shipment_id}/obligations/{obligation['id']}/decision",
+        json={"decision": "confirm"},
+    )
+    priced = client.post(
+        f"/api/v1/shipments/{shipment_id}/exposures",
+        json={"obligation_id": obligation["id"], "delay_days": 2},
+    )
+    assert priced.status_code == 201
+    assert priced.json()["amount"] == "420.00"
+    assert priced.json()["exposure_type"] == "confirmed_exposure"
+    workspace = client.get(f"/api/v1/shipments/{shipment_id}/workspace").json()
+    assert workspace["evaluation"]["exposure_summary"]["totals_by_currency"]["USD"] == "420.00"
+
+
+def test_incomplete_confirmed_penalty_clause_is_recorded_unpriced():
+    created = client.post("/api/v1/shipments", json={
+        "buyer_name": "Unpriced Buyer",
+        "product_description": "garments",
+        "destination_country": "UAE",
+        "currency": "USD",
+        "contract_value": "21000",
+    })
+    shipment_id = created.json()["id"]
+    uploaded = client.post(
+        f"/api/v1/shipments/{shipment_id}/documents",
+        data={"document_type": "purchase_order"},
+        files={"file": ("po.txt", b"Late delivery may incur a penalty.", "text/plain")},
+    )
+    document_id = uploaded.json()["id"]
+    obligation = client.post(
+        f"/api/v1/shipments/{shipment_id}/documents/{document_id}/extract"
+    ).json()["candidate_obligations"][0]
+    client.patch(
+        f"/api/v1/shipments/{shipment_id}/obligations/{obligation['id']}/decision",
+        json={"decision": "confirm"},
+    )
+    exposure = client.post(
+        f"/api/v1/shipments/{shipment_id}/exposures",
+        json={"obligation_id": obligation["id"], "delay_days": 2},
+    )
+    assert exposure.status_code == 201
+    assert exposure.json()["exposure_type"] == "unpriced_risk"
+    assert exposure.json()["amount"] is None
+    evaluation = client.post(f"/api/v1/shipments/{shipment_id}/evaluate").json()
+    assert any(item["code"] == "UNPRICED_CONTRACTUAL_RISK" for item in evaluation["warnings"])

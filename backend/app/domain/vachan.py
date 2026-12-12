@@ -14,6 +14,7 @@ def propose_obligations(document_id: UUID, original_text: str) -> list[Obligatio
         (re.compile(r"\b(?:quantity|qty)\b", re.IGNORECASE), "quantitative"),
         (re.compile(r"\b(?:no partial|partial shipment not permitted|one lot)\b", re.IGNORECASE), "logistics"),
         (re.compile(r"\b(?:certificate|certificate of origin|inspection report)\b", re.IGNORECASE), "documentary"),
+        (re.compile(r"\b(?:penalt(?:y|ies)|liquidated damages)\b", re.IGNORECASE), "financial"),
         (re.compile(r"\b(?:packag|marking|pallet)\w*\b", re.IGNORECASE), "packaging"),
         (re.compile(r"\b(?:deliver|delivery|latest shipment|ship by)\b", re.IGNORECASE), "timing"),
     ]
