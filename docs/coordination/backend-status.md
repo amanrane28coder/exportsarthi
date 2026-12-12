@@ -201,8 +201,7 @@ and tenant isolation must be implemented and security-reviewed before
 multi-user/production use.
 
 ## Latest commit
-Persistence continuation changes are currently uncommitted; update this entry
-with the tested slice commit SHA after commit.
+Persistence adapter implementation: `3de755c`.
 Documentation reset commit: `7a6f1af`.
 Implementation commit/push: `2f362c1`, `348b11a` pushed to `Working-branch`.
 Vachan slice commit/push: `eba2e1a`.
@@ -236,7 +235,7 @@ updated health and document-upload persistence behavior.
 ACKNOWLEDGED: frontend React/Vite foundation commits `ada38e9` and `cf26b20`; local tests, build and lint passed.
 
 HANDOFF: READY
-Commit SHA: pending tested persistence slice commit.
+Commit SHA: `3de755c`.
 Feature completed: SQLAlchemy PostgreSQL repository, private Supabase Storage adapter, multi-record transactions, demo-mode selection and restart/API persistence tests.
 Files changed: `backend/app/main.py`, `backend/app/models.py`, `backend/app/repository.py`, `backend/app/persistence.py`, `backend/app/storage.py`, `backend/tests/test_persistence.py`, `supabase/migrations/002_persistent_module_records.sql`, `docs/contracts/openapi.yaml`, `backend/.env.example`, `HUMAN_ACTIONS.md`, this status file.
 Tests: `backend/.venv/Scripts/python.exe -m pytest backend/tests -q` — 45 passed; `npx --yes @apidevtools/swagger-cli validate docs/contracts/openapi.yaml` — valid.
