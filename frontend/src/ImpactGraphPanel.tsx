@@ -10,6 +10,7 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import type { ImpactGraph } from './api/client'
+import { layoutGraphPositions } from './graphLayout'
 
 function statusAccent(status: string) {
   const normalized = status.toLowerCase()
@@ -26,11 +27,12 @@ function statusAccent(status: string) {
 }
 
 function makeFlowNodes(graph: ImpactGraph): Node[] {
-  return graph.nodes.map((node, index) => {
+  const positions = layoutGraphPositions(graph.nodes, graph.edges)
+  return graph.nodes.map((node) => {
     const accent = statusAccent(node.status)
     return {
       id: node.id,
-      position: { x: (index % 3) * 250, y: Math.floor(index / 3) * 140 },
+      position: positions.get(node.id) ?? { x: 0, y: 0 },
       data: { label: `${node.label}\n${node.type} · ${node.status}` },
       style: {
         width: 215,

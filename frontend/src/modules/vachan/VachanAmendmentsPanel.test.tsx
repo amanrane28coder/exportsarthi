@@ -109,7 +109,7 @@ function makeApi(overrides: Partial<VachanApi> = {}): VachanApi {
 }
 
 describe('Vachan and Amendment Intelligence module', () => {
-  it('uploads, extracts, shows verified evidence locations, and supports human obligation review', async () => {
+  it('uploads independently, then extracts and supports human obligation review', async () => {
     const user = userEvent.setup()
     const api = makeApi()
     render(
@@ -124,7 +124,7 @@ describe('Vachan and Amendment Intelligence module', () => {
       screen.getByLabelText('Original document'),
       new File(['Quantity: 500 cartons'], 'po-v1.txt', { type: 'text/plain' }),
     )
-    await user.click(screen.getByRole('button', { name: 'Upload and extract' }))
+    await user.click(screen.getByRole('button', { name: 'Upload document' }))
 
     await waitFor(() => {
       expect(api.uploadDocument).toHaveBeenCalledWith(
@@ -132,6 +132,10 @@ describe('Vachan and Amendment Intelligence module', () => {
         expect.any(File),
         'purchase_order',
       )
+    })
+    expect(api.extractDocument).not.toHaveBeenCalled()
+    await user.click(await screen.findByRole('button', { name: 'Extract document' }))
+    await waitFor(() => {
       expect(api.extractDocument).toHaveBeenCalledWith('shipment-1', document.id)
     })
     expect(await screen.findByText(/quantity: 500 cartons/i, { selector: 'strong' })).toBeTruthy()
@@ -184,7 +188,7 @@ describe('Vachan and Amendment Intelligence module', () => {
       screen.getByLabelText('Original document'),
       new File(['legacy'], 'old.pdf', { type: 'application/pdf' }),
     )
-    await user.click(screen.getByRole('button', { name: 'Upload and extract' }))
+    await user.click(screen.getByRole('button', { name: 'Upload document' }))
 
     expect((await screen.findByRole('alert')).textContent).toMatch(/unsupported format/i)
   })

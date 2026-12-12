@@ -283,18 +283,15 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
     },
   })
   const uploadDocument = useMutation({
-    mutationFn: async () => {
-      const document = await api.uploadDocument(
+    mutationFn: () =>
+      api.uploadDocument(
         selectedShipmentId as string,
         selectedFile as File,
         documentType,
-      )
-      return api.extractDocument(selectedShipmentId as string, document.id)
-    },
+      ),
     onSuccess: () => {
       setSelectedFile(null)
       queryClient.invalidateQueries({ queryKey: ['workspace', selectedShipmentId] })
-      queryClient.invalidateQueries({ queryKey: ['obligations', selectedShipmentId] })
     },
   })
   const extractDocument = useMutation({
@@ -867,7 +864,7 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
                   <option value="other">Other</option>
                 </select>
                 <button type="submit" disabled={!selectedFile || uploadDocument.isPending}>
-                  {uploadDocument.isPending ? 'Uploading + extracting… (≤30s)' : 'Upload + extract'}
+                  {uploadDocument.isPending ? 'Uploading document…' : 'Upload document'}
                 </button>
               </form>
               <p className="muted helper-line">
@@ -892,7 +889,7 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
                         onClick={() => extractDocument.mutate({ shipmentId: selectedShipmentId as string, documentId: document.id })}
                       >
                         {extractDocument.isPending && extractDocument.variables?.documentId === document.id
-                          ? 'Extracting… (≤30s)'
+                          ? 'Extracting…'
                           : 'Extract facts'}
                       </button>
                     </article>
@@ -996,6 +993,7 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
                 />
                 <Suspense fallback={<p className="muted" role="status">Loading Vachan amendments…</p>}>
                   <VachanAmendmentsPanel
+                    key={selectedShipmentId}
                     shipmentId={selectedShipmentId}
                     api={vachanApi}
                     initialDocuments={workspace.data.documents}
@@ -1017,16 +1015,19 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
                   error={saveFeasibility.error}
                 />
                 <Suspense fallback={<p className="muted" role="status">Loading operational intelligence…</p>}>
-                  <OperationsPanel shipmentId={selectedShipmentId} />
+                  <OperationsPanel key={selectedShipmentId} shipmentId={selectedShipmentId} />
                 </Suspense>
               </div>
             )}
 
             {showTithiExposureModule && (
               <RegulatoryFinancePanel
+                key={selectedShipmentId}
                 shipmentId={selectedShipmentId}
                 exposures={workspace.data.exposures}
                 obligations={workspace.data.obligations}
+                shipmentCurrency={workspace.data.shipment.currency}
+                mode={activeSection === 'tithi' || activeSection === 'exposure' ? activeSection : 'all'}
               />
             )}
 

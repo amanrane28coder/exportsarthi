@@ -4,11 +4,13 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { api } from './api/client'
 import App from './App'
 
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 describe('ExportSarthi workspace', () => {
@@ -94,6 +96,7 @@ describe('ExportSarthi workspace', () => {
   })
 
   it('renders extracted facts, source references, candidate obligations, and extraction warnings', async () => {
+    const user = userEvent.setup()
     const shipment = {
       id: 'ship-1',
       buyer_name: 'Al Noor Trading LLC',
@@ -108,7 +111,7 @@ describe('ExportSarthi workspace', () => {
         id: 'doc-1',
         document_type: 'purchase_order',
         filename: 'po.pdf',
-        processing_status: 'uploaded',
+        processing_status: 'uploaded' as const,
       }],
       extracted_facts: [],
       obligations: [],
@@ -127,7 +130,7 @@ describe('ExportSarthi workspace', () => {
     }
     const extractionPayload = {
       document_id: 'doc-1',
-      status: 'needs_review',
+      status: 'needs_review' as const,
       facts: [{
         id: 'fact-1',
         field_name: 'incoterm',
@@ -146,9 +149,9 @@ describe('ExportSarthi workspace', () => {
         id: 'obl-1',
         obligation_type: 'packaging',
         requirement: 'Use export-grade cartons.',
-        severity: 'block',
-        confirmation_status: 'proposed',
-        fulfilment_status: 'unverifiable',
+        severity: 'block' as const,
+        confirmation_status: 'proposed' as const,
+        fulfilment_status: 'unverifiable' as const,
         source: {
           document_id: 'doc-1',
           page_number: 1,
@@ -157,8 +160,12 @@ describe('ExportSarthi workspace', () => {
       }],
       warnings: ['Rejected ungrounded fact hs_code_candidate: quotation absent.'],
     }
+    const uploadDocumentSpy = vi.spyOn(api, 'uploadDocument')
+      .mockResolvedValue(workspacePayload.documents[0])
+    const extractDocumentSpy = vi.spyOn(api, 'extractDocument')
+      .mockResolvedValue(extractionPayload)
 
-    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
       const body = url.includes('/health')
         ? { status: 'ok', service: 'exportsarthi', version: '0.2.0', database: 'connected', storage: 'connected' }
@@ -166,6 +173,8 @@ describe('ExportSarthi workspace', () => {
           ? { items: [shipment] }
           : url.includes('/workspace')
             ? workspacePayload
+              : url.endsWith('/documents') && init?.method === 'POST'
+            ? workspacePayload.documents[0]
             : url.includes('/obligations')
               ? { items: [] }
               : url.includes('/extract') && init?.method === 'POST'
@@ -175,7 +184,8 @@ describe('ExportSarthi workspace', () => {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       })
-    }))
+    })
+    vi.stubGlobal('fetch', fetchMock)
 
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
@@ -187,14 +197,29 @@ describe('ExportSarthi workspace', () => {
       </QueryClientProvider>,
     )
 
-    await userEvent.setup().click(screen.getAllByRole('button', { name: /launch pre-flight/i })[1])
+    await user.click(screen.getAllByRole('button', { name: /launch pre-flight/i })[1])
     const select = await screen.findByRole('combobox', { name: 'Open shipment' })
     fireEvent.change(select, { target: { value: 'ship-1' } })
 
+    await user.upload(
+      await screen.findByLabelText('Document file'),
+      new File(['Incoterm: FOB'], 'po.pdf', { type: 'application/pdf' }),
+    )
+    const uploadButton = screen.getByRole('button', { name: 'Upload document' })
+    await waitFor(() => expect((uploadButton as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.submit(uploadButton.closest('form') as HTMLFormElement)
+    await waitFor(() => expect(uploadDocumentSpy).toHaveBeenCalledWith(
+      'ship-1',
+      expect.any(File),
+      'purchase_order',
+    ))
+    expect(extractDocumentSpy).not.toHaveBeenCalled()
+
     const extractBtn = await screen.findByRole('button', { name: 'Extract facts' })
-    fireEvent.click(extractBtn)
+    await user.click(extractBtn)
 
     await waitFor(() => {
+      expect(extractDocumentSpy).toHaveBeenCalledWith('ship-1', 'doc-1')
       expect(screen.getByText('Extraction result · needs_review')).toBeTruthy()
       expect(screen.getByText(/Rejected ungrounded fact hs_code_candidate/)).toBeTruthy()
       expect(screen.getByText(/Page 1 · chars 10-23/)).toBeTruthy()
