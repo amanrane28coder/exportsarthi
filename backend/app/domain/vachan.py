@@ -39,8 +39,7 @@ def propose_obligations_from_segments(
     obligations: list[Obligation] = []
     for segment in segments:
         text = segment.text
-        # Decimal points (0.5%) must not split a sentence/quotation.
-        for match in re.finditer(r"(?:[^.!?\r\n]|\.(?=\d))+[.!?]?", text):
+        for match in re.finditer(r"[^.!?\r\n]+[.!?]?", text):
             quotation = match.group(0).strip()
             if not quotation:
                 continue
