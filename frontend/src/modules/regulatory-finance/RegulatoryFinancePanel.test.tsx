@@ -84,6 +84,22 @@ describe('regulatory and finance workflows', () => {
     expect(screen.queryByRole('heading', { name: 'Compare statutory obligations by event date' })).toBeNull()
   })
 
+  it('does not offer a delivery-date obligation as a penalty clause', () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ items: [] }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })))
+    renderPanel([{
+      ...obligation,
+      obligation_type: 'timing',
+      requirement: 'Deliver the goods by 10 June.',
+    }], 'exposure')
+
+    const clauseSelect = screen.getByLabelText('Confirmed buyer clause')
+    expect(clauseSelect.querySelectorAll('option')).toHaveLength(1)
+    expect(screen.getByText(/A delivery date alone is not a priced penalty/)).toBeTruthy()
+  })
+
   it('only submits a rule approval after source verification and an effective date are provided', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)

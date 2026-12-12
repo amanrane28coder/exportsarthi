@@ -50,6 +50,12 @@ function splitList(value: string) {
   return value.split(',').map((item) => item.trim()).filter(Boolean)
 }
 
+function hasPenaltyLanguage(obligation: Obligation) {
+  return /\b(?:penalt(?:y|ies)|liquidated damages|late fee|late charge|deduction)\b/i.test(
+    `${obligation.requirement} ${obligation.source?.quoted_text ?? ''}`,
+  )
+}
+
 function ReplayDetails({ replay }: { replay: RuleReplay }) {
   return (
     <div className="replay-result" aria-live="polite">
@@ -228,6 +234,7 @@ export default function RegulatoryFinancePanel({
   }
 
   const confirmedObligations = obligations.filter((item) => item.confirmation_status === 'confirmed')
+  const confirmedPenaltyObligations = confirmedObligations.filter(hasPenaltyLanguage)
   const displayedExposures = [...exposures].reverse()
 
   return (
@@ -354,7 +361,7 @@ export default function RegulatoryFinancePanel({
         <form className="module-form" onSubmit={submitPenalty}>
           <label>Confirmed buyer clause<select value={penalty.obligationId} onChange={(event) => setPenalty((current) => ({ ...current, obligationId: event.target.value }))} required>
             <option value="">Select a confirmed clause</option>
-            {confirmedObligations.map((obligation) => <option key={obligation.id} value={obligation.id}>{obligation.requirement}</option>)}
+            {confirmedPenaltyObligations.map((obligation) => <option key={obligation.id} value={obligation.id}>{obligation.requirement}</option>)}
           </select></label>
           <div className="form-grid">
             <label>Penalty structure<select value={penalty.type} onChange={(event) => setPenalty((current) => ({ ...current, type: event.target.value as PenaltyTerms['penalty_type'] }))}>
@@ -385,9 +392,11 @@ export default function RegulatoryFinancePanel({
             )}
             <label className="span-two">Reviewer note<input value={penalty.reviewerNote} onChange={(event) => setPenalty((current) => ({ ...current, reviewerNote: event.target.value }))} /></label>
           </div>
-          {confirmedObligations.length ? (
+          {confirmedPenaltyObligations.length ? (
             <button type="submit" disabled={createPenalty.isPending || !reviewerId.trim()}>{createPenalty.isPending ? 'Recording…' : 'Calculate from reviewed terms'}</button>
-          ) : <p className="muted">Confirm a buyer clause before pricing an exposure.</p>}
+          ) : confirmedObligations.length ? (
+            <p className="muted">No confirmed penalty clause is available. A delivery date alone is not a priced penalty; Vachan must identify and a reviewer must confirm the explicit penalty terms first.</p>
+          ) : <p className="muted">Confirm a buyer penalty clause before pricing an exposure.</p>}
         </form>
         {createPenalty.isError && <p className="inline-error" role="alert">{createPenalty.error.message}</p>}
       </article>

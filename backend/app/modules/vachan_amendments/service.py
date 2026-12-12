@@ -189,6 +189,7 @@ class VachanService:
 
     def extract_document(self, shipment_id: UUID, document_id: UUID) -> ExtractionResponse:
         document = self._document_or_raise(shipment_id, document_id)
+        self.adopt_existing_document(shipment_id, document_id)
         record = self.repository.get_processing_record(document_id)
         if record is None or record.get("shipment_id") != shipment_id:
             raise DocumentNotFoundError(f"Document processing record for {document_id} was not found")
@@ -364,6 +365,7 @@ class VachanService:
 
     def list_documents(self, shipment_id: UUID) -> list[DocumentStatusItem]:
         self._shipment_or_raise(shipment_id)
+        self._adopt_legacy_documents(shipment_id)
         items = []
         for document in self.repository.list_documents(shipment_id):
             record = self.repository.get_processing_record(document.id)
@@ -372,10 +374,24 @@ class VachanService:
                     document=document,
                     status=record["processing_status"] if record else document.processing_status,
                     attempt_count=record["attempt_count"] if record else 0,
-                    error=record.get("error_detail") if record else None,
+                    error=(
+                        record.get("error_detail")
+                        if record
+                        else "Original bytes are unavailable; this legacy document cannot be processed."
+                    ),
                 )
             )
         return items
+
+    def adopt_existing_document(self, shipment_id: UUID, document_id: UUID) -> None:
+        document = self._document_or_raise(shipment_id, document_id)
+        if self.repository.get_processing_record(document_id) is not None:
+            return
+        self._adopt_legacy_document(shipment_id, document)
+        if self.repository.get_processing_record(document_id) is None:
+            raise DocumentStorageError(
+                f"Original bytes for legacy document {document_id} are unavailable"
+            )
 
     def list_facts(self, shipment_id: UUID) -> list[ExtractedFact]:
         self._shipment_or_raise(shipment_id)
@@ -412,10 +428,62 @@ class VachanService:
 
     def amendment_history(self, shipment_id: UUID) -> AmendmentHistoryResponse:
         self._shipment_or_raise(shipment_id)
+        self._adopt_legacy_documents(shipment_id)
         return AmendmentHistoryResponse(
             versions=self.repository.list_versions(shipment_id),
             amendments=self.repository.list_amendments(shipment_id),
             decisions=self.repository.list_decisions(shipment_id),
+        )
+
+    def _adopt_legacy_documents(self, shipment_id: UUID) -> None:
+        for document in self.repository.list_documents(shipment_id):
+            if self.repository.get_processing_record(document.id) is None:
+                self._adopt_legacy_document(shipment_id, document)
+
+    def _adopt_legacy_document(self, shipment_id: UUID, document: Document) -> None:
+        if self.repository.get_processing_record(document.id) is not None:
+            return
+        content = self.repository.get_document_content(document.id)
+        if content is None:
+            logger.warning(
+                "Cannot adopt legacy document %s for shipment %s: original bytes are unavailable",
+                document.id,
+                shipment_id,
+            )
+            return
+
+        facts = [
+            item
+            for item in self.repository.list_extracted_facts(shipment_id)
+            if item.source.document_id == str(document.id)
+        ]
+        obligations = [
+            item
+            for item in self.repository.list_obligations(shipment_id)
+            if item.source.document_id == str(document.id)
+        ]
+        cached_result = None
+        if document.processing_status in {"extracted", "needs_review", "unsupported_format"}:
+            cached_result = ExtractionResponse(
+                document_id=document.id,
+                status=(
+                    document.processing_status
+                    if document.processing_status in {"extracted", "unsupported_format"}
+                    else "needs_review"
+                ),
+                facts=facts,
+                candidate_obligations=obligations,
+                warnings=(
+                    ["Existing proposals were retained; re-extraction is disabled to avoid duplicates."]
+                    if facts or obligations
+                    else []
+                ),
+            )
+        self.repository.adopt_existing_document(
+            shipment_id,
+            document,
+            hashlib.sha256(content).hexdigest(),
+            cached_result,
         )
 
     def resolve_amendment(

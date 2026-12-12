@@ -18,7 +18,7 @@ from app.document_formats import (
 from app.domain.legacy_gate import evaluate_legacy_gate
 from app.domain.feasibility import InvalidDependencyGraph, plan_feasibility
 from app.domain.impact_graph import ImpactGraphError, build_impact_graph, trace_impacts
-from app.domain.money import calculate_daily_penalty, parse_penalty_clause
+from app.domain.money import calculate_daily_penalty, has_penalty_clause, parse_penalty_clause
 from app.domain.tithi import replay_rules, rule_status_for_shipment, tithi_findings
 from app.domain.vachan import propose_obligations, verify_quotation
 from app.ingestion import (
@@ -266,7 +266,10 @@ def shipment_impact_graph(shipment: Shipment, evaluation: Evaluation | None = No
 
 def read_document_content(document_id: UUID) -> bytes | None:
     try:
-        return repository.get_document_content(document_id)
+        content = repository.get_document_content(document_id)
+        if content is not None:
+            return content
+        return vachan_service.repository.get_document_content(document_id)
     except DocumentStorageError as exc:
         raise HTTPException(
             status_code=503,
@@ -803,13 +806,65 @@ def create_penalty_exposure(shipment_id: UUID, payload: PenaltyExposureRequest):
         formula_parts = []
         currencies = set()
         for clause_obligation, terms, delay_days in clauses:
-            content = read_document_content(UUID(clause_obligation.source.document_id))
+            if not has_penalty_clause(clause_obligation.source.quoted_text):
+                raise HTTPException(
+                    status_code=422,
+                    detail={
+                        "error": "not_penalty_clause",
+                        "message": (
+                            "This confirmed obligation is not a penalty clause. "
+                            "A delivery date alone cannot be priced as a financial penalty."
+                        ),
+                    },
+                )
+            clause_document_id = UUID(clause_obligation.source.document_id)
+            content = read_document_content(clause_document_id)
             if content is None:
                 raise HTTPException(status_code=422, detail={"error": "source_unavailable", "message": "Original clause source is unavailable"})
-            try:
-                original_text = content.decode("utf-8-sig")
-            except UnicodeDecodeError as exc:
-                raise HTTPException(status_code=422, detail={"error": "source_unreadable", "message": "Original clause source is not UTF-8 text"}) from exc
+            processing_record = vachan_service.repository.get_processing_record(
+                clause_document_id
+            )
+            original_text = (
+                processing_record.get("full_text")
+                if processing_record is not None
+                else None
+            )
+            clause_document = next(
+                (
+                    item
+                    for item in repository.list_documents(shipment_id)
+                    if item.id == clause_document_id
+                ),
+                None,
+            )
+            if not original_text and clause_document is not None:
+                try:
+                    original_text = ingest_document_content(
+                        clause_document,
+                        content,
+                        ai_provider=ai_provider,
+                        max_pdf_pages=settings.ai_max_pdf_pages,
+                    ).full_text
+                except DocumentIngestionError as exc:
+                    raise HTTPException(
+                        status_code=422,
+                        detail={"error": "source_unreadable", "message": str(exc)},
+                    ) from exc
+                except AIProviderTransientError as exc:
+                    raise HTTPException(
+                        status_code=503,
+                        detail={"error": "ai_provider_unavailable", "message": str(exc)},
+                    ) from exc
+                except AIProviderError as exc:
+                    raise HTTPException(
+                        status_code=502,
+                        detail={"error": "ai_provider_error", "message": str(exc)},
+                    ) from exc
+            if not original_text:
+                try:
+                    original_text = content.decode("utf-8-sig")
+                except UnicodeDecodeError as exc:
+                    raise HTTPException(status_code=422, detail={"error": "source_unreadable", "message": "Original clause source is not readable"}) from exc
             if not verify_quotation(original_text, clause_obligation.source.quoted_text):
                 raise HTTPException(status_code=422, detail={"error": "source_quote_mismatch", "message": "Stored penalty clause does not match the original source"})
             try:
@@ -894,6 +949,17 @@ def create_penalty_exposure(shipment_id: UUID, payload: PenaltyExposureRequest):
     clause = obligation.source.quoted_text
     if not verify_quotation(original_text, clause):
         raise HTTPException(status_code=422, detail={"error": "source_quote_mismatch", "message": "Stored penalty clause does not match the original source"})
+    if not has_penalty_clause(clause):
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": "not_penalty_clause",
+                "message": (
+                    "This confirmed obligation is not a penalty clause. "
+                    "A delivery date alone cannot be priced as a financial penalty."
+                ),
+            },
+        )
 
     percentage, explicit_terms = parse_penalty_clause(clause)
     currency = shipment.currency

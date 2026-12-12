@@ -2,8 +2,18 @@ import re
 from decimal import Decimal, InvalidOperation
 
 
+def has_penalty_clause(clause: str) -> bool:
+    return bool(
+        re.search(
+            r"\b(?:penalt(?:y|ies)|liquidated damages|late fee|late charge|deduction)\b",
+            clause,
+            re.IGNORECASE,
+        )
+    )
+
+
 def parse_penalty_clause(clause: str) -> tuple[Decimal | None, bool]:
-    penalty_present = bool(re.search(r"\b(?:penalt(?:y|ies)|liquidated damages)\b", clause, re.IGNORECASE))
+    penalty_present = has_penalty_clause(clause)
     rates = re.findall(r"(\d+(?:\.\d+)?)\s*%", clause)
     daily = bool(re.search(r"\b(?:per day|each day|daily)\b", clause, re.IGNORECASE))
     explicit_base = bool(

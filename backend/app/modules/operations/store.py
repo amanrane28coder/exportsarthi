@@ -1,4 +1,4 @@
-import csv, io, json, os
+import csv, io, json, os, re
 from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path
@@ -95,10 +95,76 @@ class OperationsStore:
         return self.plans.get(str(shipment_id))
     @staticmethod
     def _parse_csv(csv_text: str, source: str):
-        reader = csv.DictReader(io.StringIO(csv_text.lstrip("\ufeff")), strict=True)
+        lines = csv_text.lstrip("\ufeff").splitlines()
+        while lines and not lines[0].strip():
+            lines.pop(0)
+        if not lines:
+            return [], [{"row": 1, "error": "CSV header row is required"}]
+
+        delimiter = None
+        separator_directive = re.fullmatch(r"\s*sep=(.)\s*", lines[0], re.IGNORECASE)
+        if separator_directive:
+            delimiter = separator_directive.group(1)
+            lines.pop(0)
+            while lines and not lines[0].strip():
+                lines.pop(0)
+        if not lines:
+            return [], [{"row": 1, "error": "CSV header row is required"}]
+
+        if delimiter is None:
+            sample = "\n".join(lines[:20])
+            try:
+                dialect = csv.Sniffer().sniff(sample, delimiters=",;\t|")
+            except csv.Error:
+                dialect = csv.excel
+            reader = csv.DictReader(
+                io.StringIO("\n".join(lines)),
+                dialect=dialect,
+                skipinitialspace=True,
+                strict=True,
+            )
+        else:
+            reader = csv.DictReader(
+                io.StringIO("\n".join(lines)),
+                delimiter=delimiter,
+                skipinitialspace=True,
+                strict=True,
+            )
         if not reader.fieldnames:
             return [], [{"row": 1, "error": "CSV header row is required"}]
-        normalized_headers = [header.strip().casefold() for header in reader.fieldnames]
+        aliases = {
+            "id": "external_id",
+            "record_id": "external_id",
+            "task_id": "external_id",
+            "externalid": "external_id",
+            "type": "record_type",
+            "task_type": "record_type",
+            "activity_type": "record_type",
+            "name": "name",
+            "task": "name",
+            "task_name": "name",
+            "record_name": "name",
+            "title": "name",
+            "duration": "duration_days",
+            "duration_day": "duration_days",
+            "duration_in_days": "duration_days",
+            "dependencies": "depends_on",
+            "prerequisites": "depends_on",
+            "start_date": "planned_start",
+            "planned_start_date": "planned_start",
+            "finish_date": "planned_finish",
+            "end_date": "planned_finish",
+            "planned_finish_date": "planned_finish",
+            "deadline": "due_date",
+            "delivery_date": "due_date",
+        }
+
+        def normalize_header(header: str) -> str:
+            split_camel_case = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", header.strip())
+            normalized = re.sub(r"[^a-zA-Z0-9]+", "_", split_camel_case).strip("_").casefold()
+            return aliases.get(normalized, normalized)
+
+        normalized_headers = [normalize_header(header) for header in reader.fieldnames]
         if any(not header for header in normalized_headers):
             return [], [{"row": 1, "error": "CSV headers cannot be empty"}]
         if len(normalized_headers) != len(set(normalized_headers)):
@@ -108,7 +174,10 @@ class OperationsStore:
         if missing_headers:
             return [], [{
                 "row": 1,
-                "error": f"Missing required CSV column(s): {', '.join(missing_headers)}",
+                "error": (
+                    "Header row was not recognized. Missing required CSV column(s): "
+                    f"{', '.join(missing_headers)}. Expected ID, Type, and Name columns."
+                ),
             }]
         reader.fieldnames = normalized_headers
         try:

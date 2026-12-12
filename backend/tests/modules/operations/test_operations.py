@@ -161,6 +161,25 @@ def test_csv_normalizes_bom_headers_and_rejects_invalid_dependencies_atomically(
     assert not malformed["valid"]
     assert "Malformed CSV" in malformed["errors"][0]["error"]
 
+@pytest.mark.parametrize(
+    "csv_text",
+    [
+        "\n\nID;Type;Name;Duration Days\np1;procurement;Buy fabric;3\n",
+        "sep=;\n\nID;Type;Name;Duration Days\np1;procurement;Buy fabric;3\n",
+    ],
+)
+def test_csv_recognizes_first_nonempty_header_row_and_common_aliases(tmp_path, csv_text):
+    store = OperationsStore(str(tmp_path / "ops.json"))
+
+    preview = store.preview_csv(SID, csv_text, "upload.csv")
+
+    assert preview["valid"]
+    assert preview["create_count"] == 1
+    records = store.import_csv(SID, csv_text, "upload.csv")
+    assert [(item.external_id, item.record_type, item.name, item.duration_days) for item in records] == [
+        ("p1", "procurement", "Buy fabric", 3)
+    ]
+
 def test_csv_import_rolls_back_memory_when_persistence_fails(tmp_path, monkeypatch):
     store = OperationsStore(str(tmp_path/"ops.json"))
     csv_text = "external_id,record_type,name,duration_days,depends_on,source\np1,procurement,Buy fabric,3,,supplier email\n"

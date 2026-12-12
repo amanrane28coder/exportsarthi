@@ -211,6 +211,7 @@ export default function OperationsPanel({ shipmentId }: { shipmentId: string }) 
     </div>
     <div className="ops-card ops-form module-form">
       <h3>CSV import</h3>
+      <p className="muted">The first non-empty row is treated as headers. Comma, semicolon, tab, and pipe separators are supported, including Excel sep= files; common headers such as ID, Type, and Name are recognized.</p>
       <label>CSV file<input type="file" accept=".csv,text/csv" onChange={async e=>{ const f=e.target.files?.[0]; if(f){ setCsvText(await f.text()); setCsvPreview(null) } }} /></label>
       <label>or paste CSV<textarea value={csvText} onChange={e=>{setCsvText(e.target.value); setCsvPreview(null)}} placeholder="external_id,record_type,name,duration_days,depends_on,planned_start,provenance,source" /></label>
       <div className="form-actions">

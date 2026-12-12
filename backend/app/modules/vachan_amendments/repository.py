@@ -1,4 +1,5 @@
 import copy
+import hashlib
 import logging
 import threading
 from contextlib import contextmanager
@@ -112,6 +113,13 @@ class VachanRepository(Protocol):
         version: VersionMetadataInput,
         relationship_status: str,
     ) -> tuple[Document, bool]: ...
+    def adopt_existing_document(
+        self,
+        shipment_id: UUID,
+        document: Document,
+        content_sha256: str,
+        cached_result: ExtractionResponse | None,
+    ) -> None: ...
     def get_document_content(self, document_id: UUID) -> bytes | None: ...
     def get_processing_record(self, document_id: UUID) -> dict[str, Any] | None: ...
     def begin_processing(self, document_id: UUID) -> dict[str, Any]: ...
@@ -256,6 +264,55 @@ class InMemoryVachanRepository:
                 new_value=self._versions[document.id].model_dump(mode="json"),
             )
         return document, False
+
+    def adopt_existing_document(
+        self,
+        shipment_id: UUID,
+        document: Document,
+        content_sha256: str,
+        cached_result: ExtractionResponse | None,
+    ) -> None:
+        with self.transaction():
+            if document.id in self._processing:
+                return
+            now = datetime.now(timezone.utc)
+            status = cached_result.status if cached_result else "uploaded"
+            self._processing[document.id] = {
+                "document_id": document.id,
+                "shipment_id": shipment_id,
+                "content_sha256": content_sha256,
+                "processing_status": status,
+                "parser_version": "vachan-1",
+                "attempt_count": 0,
+                "full_text": "",
+                "source_segments": [],
+                "extraction_json": (
+                    cached_result.model_dump(mode="json") if cached_result else None
+                ),
+                "error_detail": None,
+                "storage_reference": None,
+                "created_at": now,
+                "updated_at": now,
+            }
+            self._idempotency.setdefault((shipment_id, content_sha256), document.id)
+            self._versions[document.id] = DocumentVersion(
+                document_id=document.id,
+                shipment_id=shipment_id,
+                document_type=document.document_type,
+                received_at=document.uploaded_at,
+                received_at_source="upload_time",
+                relationship_status="unlinked",
+                created_at=now,
+            )
+            self.repository.record_audit_event(
+                shipment_id,
+                "vachan_legacy_document_adopted",
+                new_value={
+                    "document_id": str(document.id),
+                    "processing_status": status,
+                    "relationship_status": "unlinked",
+                },
+            )
 
     def get_document_content(self, document_id: UUID) -> bytes | None:
         return self.repository.get_document_content(document_id)
@@ -604,6 +661,86 @@ class PostgresVachanRepository:
                     )
                 raise
         return document, False
+
+    def adopt_existing_document(
+        self,
+        shipment_id: UUID,
+        document: Document,
+        content_sha256: str,
+        cached_result: ExtractionResponse | None,
+    ) -> None:
+        with self.transaction():
+            with self._connection(write=True) as connection:
+                if connection.execute(
+                    select(processing_records.c.document_id).where(
+                        processing_records.c.document_id == document.id
+                    )
+                ).first():
+                    return
+
+                unique_digest = content_sha256
+                duplicate = connection.execute(
+                    select(processing_records.c.document_id).where(
+                        processing_records.c.shipment_id == shipment_id,
+                        processing_records.c.content_sha256 == unique_digest,
+                    )
+                ).first()
+                if duplicate is not None:
+                    # Preserve both canonical document IDs under the content-hash uniqueness constraint.
+                    unique_digest = hashlib.sha256(
+                        f"{content_sha256}:{document.id}".encode("ascii")
+                    ).hexdigest()
+
+                now = datetime.now(timezone.utc)
+                status = cached_result.status if cached_result else "uploaded"
+                connection.execute(
+                    insert(processing_records).values(
+                        document_id=document.id,
+                        shipment_id=shipment_id,
+                        content_sha256=unique_digest,
+                        processing_status=status,
+                        parser_version="vachan-1",
+                        attempt_count=0,
+                        full_text="",
+                        source_segments=[],
+                        extraction_json=(
+                            cached_result.model_dump(mode="json")
+                            if cached_result
+                            else None
+                        ),
+                        error_detail=None,
+                        # Empty selects the canonical document Storage reference as the fallback.
+                        storage_reference="",
+                        created_at=now,
+                        updated_at=now,
+                    )
+                )
+                connection.execute(
+                    insert(document_versions).values(
+                        document_id=document.id,
+                        shipment_id=shipment_id,
+                        document_type=document.document_type,
+                        predecessor_document_id=None,
+                        attachment_of_document_id=None,
+                        attachment_names=[],
+                        sender=None,
+                        received_at=document.uploaded_at,
+                        received_at_source="upload_time",
+                        message_id=None,
+                        subject=None,
+                        relationship_status="unlinked",
+                        created_at=now,
+                    )
+                )
+                self.repository.record_audit_event(
+                    shipment_id,
+                    "vachan_legacy_document_adopted",
+                    new_value={
+                        "document_id": str(document.id),
+                        "processing_status": status,
+                        "relationship_status": "unlinked",
+                    },
+                )
 
     def get_document_content(self, document_id: UUID) -> bytes | None:
         with self._connection() as connection:
