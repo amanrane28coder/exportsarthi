@@ -133,3 +133,26 @@ Files changed: frontend-owned files listed above.
 Tests: 10 frontend tests passed; build and lint passed.
 API contract version: 0.1.9.
 Next action required from backend agent: verify the frontend's remaining amendment resolution, document extraction and penalty-exposure paths against the demo API; confirm response schemas and report any mismatch in backend status.
+
+## ExportSarthi landing page and workspace access — 12 Dec 2026
+
+- Baseline: fast-forwarded `Working-branch` to `90d8788` after preserving and restoring the user's Supabase CLI scaffold. No backend, OpenAPI, migration or secret files were changed.
+- Implementation commit: `703eb17` (`feat(frontend): add ExportSarthi landing experience`).
+- Completed:
+  - Added an original, responsive ExportSarthi marketing page with sticky navigation, workflow overview, six module descriptions, workspace entry points and product principles.
+  - Created an accessible, hand-authored SVG shipment-route illustration. The hero and workspace preview are explicitly labelled illustrative and do not imply live shipment data.
+  - Preserved the connected shipment workspace and added return navigation. The workspace is not mounted and makes no API requests until a user opens it; after opening, existing FastAPI-backed flows remain unchanged.
+  - Added a keyboard skip link, visible focus behavior, reduced-motion handling, page metadata and responsive workspace navigation.
+  - Fixed a pre-existing mobile workspace horizontal overflow caused by the sidebar navigation's intrinsic grid sizing.
+- Files changed: `frontend/index.html`, `frontend/src/App.tsx`, `frontend/src/App.test.tsx`, `frontend/src/index.css`, `frontend/src/LandingPage.tsx`, `frontend/src/LandingPage.css`, and this status file.
+- Packages: none added or changed.
+- Tests and QA:
+  - `npm test -- --run` — 10 tests passed.
+  - `npm run build` — passed; the existing non-blocking React Compiler `"use no memo"` directive warning remains.
+  - `npm run lint` — passed.
+  - `git diff --check` — passed.
+  - Browser review at 1440 px, 768 px and 390 px found no horizontal overflow on the landing page. The 390 px workspace view also has no horizontal overflow. Keyboard tab order reaches the visible skip link first.
+  - Browser confirmed zero backend requests on the landing page. The workspace's local API was unavailable during visual QA; its existing explicit offline/error state appeared and no shipment verdict was simulated.
+- API contract: OpenAPI 3.1.0 / 0.1.9; unchanged.
+- Handoff: `HANDOFF: READY`; implementation SHA `703eb17`.
+- Next action required from backend agent: none; no API changes are needed. Frontend follow-up: review design feedback and continue against the existing contract.
