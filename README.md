@@ -1,26 +1,49 @@
-# ExportSarthi — Export Compliance & Incentive Assistant
+# ExportSarthi — Export Fulfilment Intelligence
 
-**LogiTHON 2026 · Challenge 02: AI-Powered Export Documentation & Intelligence**
-Team Void — Aman Rane (lead) · Harsh Gosavi · Omkar Musale.
+**Team Void · XportPRO-sponsored Problem Statement 2**
 
-A deterministic rule gate for Indian exporters. Tell it the product, the destination,
-what you already hold (IEC, AD Code, GST LUT, RCMC) and how you ship — it returns:
+ExportSarthi helps Indian MSME exporters answer one question:
 
-- a **gate verdict** (BLOCKED / CAN SHIP WITH WARNINGS / READY TO FILE) with a readiness score,
-- the **exact document checklist** for that shipment,
-- the **compliance duties** that apply (US FDA, EU CE/REACH, SCOMET, destination rules), and
-- an **incentive map** — RoDTEP, duty drawback, Advance Authorisation, EPCG, interest
-  equalisation, FTA preference margins — surfaced at filing time.
+> **Is this shipment ready to file, and if not, what is missing?**
 
-Every item carries its **basis** (FTP 2023, DGFT, Customs Act, RBI/FEMA, UAE CEPA,
-Australia ECTA). The rules decide; nothing is an uncited claim.
+It evaluates buyer obligations, document evidence, amendments, supplier/production feasibility, effective-dated statutory rules and supported financial exposure through one deterministic shipment evaluation.
 
-## Run it
+## Six modules
 
-Open `index.html` in any browser — single file, zero dependencies, works offline.
-Two demo scenarios are built in (garments → UAE; pharma → USA).
+1. **Vachan** — Buyer Obligation Compiler.
+2. **Amendment Intelligence** — PO/email revision and supersession review.
+3. **Promise-to-Physical Feasibility** — supplier, production, certificate, packing and logistics dependencies.
+4. **Tithi** — effective-dated statutory rules and historical replay.
+5. **Money-at-Risk Ledger** — source-backed contractual exposure and verified incentive information.
+6. **Shipment Impact Graph** — connected dependencies and impact propagation.
 
-*Prototype for LogiTHON Round 1. Knowledge base curated from published sources;
-incentive rates are notified per HS code and change by notification, so the
-assistant always points to the live source instead of quoting a stale number.
-Decision support, not legal advice.*
+## Target architecture
+
+- Frontend: React + Vite + TypeScript.
+- Backend: Python + FastAPI + Pydantic.
+- Database: Supabase PostgreSQL.
+- Original documents: private Supabase Storage.
+- AI: optional provider adapter for extraction proposals only.
+- Final decisions: deterministic backend domain engine.
+
+The original Round 1 index.html remains as a legacy reference until its business rules are characterized and ported with regression tests.
+
+## Development coordination
+
+- Active branch: Working-branch.
+- Read AGENTS.md and TEAM_SYNC.md before editing.
+- Check HUMAN_ACTIONS.md for credentials, Supabase setup and deployments requiring the project owner.
+- Frontend prompt: docs/agents/frontend-agent-prompt.md.
+- Backend prompt: docs/agents/backend-agent-prompt.md.
+- Shared API contract: docs/contracts/openapi.yaml.
+- Each agent updates only its own coordination status file.
+
+## Current status
+
+The original static prototype is the current verified baseline. React/Vite, FastAPI and Supabase are the target architecture and must not be described as deployed until implementation and live configuration have been tested.
+
+## Trust principles
+
+AI proposes structured information; source evidence verifies it; deterministic computation decides; humans resolve ambiguity. Missing evidence stays unverifiable. Original documents are preserved. No invented statutory rates, buyer penalties, carrier data or customer savings.
+
+Decision support only; not a guarantee of customs clearance, buyer acceptance or legal compliance.
