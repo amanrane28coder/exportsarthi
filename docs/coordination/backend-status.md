@@ -13,7 +13,7 @@ Status at stack/coordination reset: **the previous Node/Fastify experiment is no
 A prior Copilot report describes Node/Fastify + SQLite work on main in commits b1cb7a3, 0877100 and d083b76. Subsequent commits restored main to an earlier state. The inspected Working-branch tree does not contain that Node backend or API contract. Do not build on it as the production backend. Reuse domain ideas only after inspection and deliberate implementation in Python.
 
 ## Current phase
-PHASE 10 — Post-merge contract reconciliation and safe document-format handling.
+PHASE 11 — Live demo API reconciliation and audited review-state persistence.
 
 ## Required migration approach
 1. Inspect original index.html rules and README.
@@ -178,14 +178,20 @@ Completed in this phase:
 | httpx | 0.28.1 | FastAPI test client transport | BSD-3-Clause | — |
 
 ## Tests
-Executed on Python 3.12.9:
-- `backend/.venv/Scripts/python.exe -m pytest backend/tests -q`
-- Result: 51 passed, including persistence, format-handling, dotenv isolation,
-  and smoke-test rollback coverage.
+Executed on Python 3.12.9 from `backend/`:
+- `.venv/Scripts/python.exe -m pytest -q`
+- Result: 52 passed, including persistent document status/audit updates,
+  amendment reviewer-note audit persistence, format handling, dotenv
+  isolation, and smoke-test rollback coverage.
 - `npx --yes @apidevtools/swagger-cli validate docs/contracts/openapi.yaml`
 - Result: valid OpenAPI 3.1 document at version 0.1.10.
-- Current frontend API client and workspace files verified:
-  `npm test -- --run` (5 passed), `npm run build`, and `npm run lint` passed.
+- Frontend: `npm test -- --run` (10 passed), `npm run build`, and
+  `npm run lint` passed.
+- Local demo browser smoke: health returned 0.1.10 with database and Storage
+  `not_configured`; shipment creation, text upload/extraction, feasibility PUT,
+  dated Tithi replay, and penalty exposure POST all completed against FastAPI.
+  The demo returned the expected source-grounded proposed obligation, feasible
+  schedule, empty verified-rule replay, and unpriced exposure.
 
 ## API/schema
 Backend owns docs/contracts/openapi.yaml.
@@ -209,13 +215,25 @@ been verified with local SQLite-backed adapter tests and fake Storage; the
 live-only smoke-test script has not been run against Supabase.
 
 ## Frontend/API reconciliation
-The frontend is contract-shaped and its tests/build/lint pass. No blocking
-request/response mismatch was found. The frontend `HealthResponse` omits the
-optional `storage` health field, and `frontend-status.md` still reports 0.1.8.
-The upload UI calls `uploadDocument` but does not call the existing
-`extractDocument` client method, so uploaded text is not currently sent through
-Vachan from the UI. The frontend agent should align its status/type to 0.1.10,
-invoke extraction after upload, and display `unsupported_format` warnings.
+The latest frontend handoff (contract 0.1.9) includes health, extraction,
+amendment, feasibility, Tithi, exposure and graph workflows. Browser validation
+against the local 0.1.10 demo confirmed the health fields, feasibility PUT,
+Tithi replay and exposure POST payloads, and that unsupported PDF extraction
+warnings render. No API request/response mismatch blocks those workflows.
+
+The backend now updates document metadata to `needs_review` after unsupported
+or obligation-producing extraction, and to `extracted` when supported text
+produces no obligations; each transition is transactional and append-only
+audited. Amendment reviewer notes are now included in the persistent
+`amendment_resolved` audit event. The API contract remains 0.1.10; these changes
+implement already-declared response states and request fields.
+
+Frontend follow-up: extraction responses intentionally have `facts: []` while
+source-backed `candidate_obligations` may be present. The Vachan panel refreshes
+and displays those proposals, but the extraction result also says “no extracted
+facts,” which is easy to misread as no obligations being found. Consider
+rendering `candidate_obligations` in the extraction result or clarifying that
+the response contains proposed obligations rather than extracted facts.
 
 ## Supabase configuration and production gate
 The selected access path is direct PostgreSQL through SQLAlchemy using
@@ -262,10 +280,11 @@ Update HUMAN_ACTIONS.md when Supabase project creation, credentials, CLI login, 
 - Live PostgreSQL and private Supabase Storage cannot be claimed until the human project/CLI actions in `HUMAN_ACTIONS.md` are completed.
 
 ## Next action
-Next backend phase: coordinate frontend upload-to-extraction handling against
-contract 0.1.10, then run `python -m app.supabase_smoke_test` from `backend/`
-after a human rotates credentials, configures the private bucket and applies
-both migrations. Do not claim live connectivity until it passes.
+Frontend agent: consider clarifying the extraction-result empty state when
+`candidate_obligations` are present. Backend: run
+`python -m app.supabase_smoke_test` from `backend/` only after a human rotates
+credentials, configures the private bucket and applies both migrations. Do not
+claim live connectivity until it passes.
 
 ACKNOWLEDGED: frontend React/Vite foundation commits `ada38e9` and `cf26b20`; local tests, build and lint passed.
 
@@ -309,3 +328,11 @@ Files changed: `backend/app/main.py`, `backend/app/document_formats.py`, `backen
 Tests: backend 51 passed; OpenAPI 0.1.10 valid; frontend 5 passed, build and lint passed.
 API contract version: 0.1.10.
 Next action required from other agent: update health typing/status to 0.1.10, call `extractDocument` after successful upload, and render extraction warnings/status. Do not attempt live Supabase until human rotates credentials, applies migrations and confirms private bucket setup.
+
+HANDOFF: READY
+Implementation SHA: `60520ba`.
+Feature completed: reconciled contract 0.1.10 with the current frontend demo workflows; persisted and audited document extraction status and amendment reviewer notes.
+Files changed: `backend/app/main.py`, `backend/app/repository.py`, `backend/app/persistence.py`, `backend/tests/test_api.py`, `backend/tests/test_persistence.py`.
+Tests: backend 52 passed; OpenAPI 0.1.10 validated; frontend 10 passed, build and lint passed; local demo browser verified upload/extraction, feasibility, Tithi and exposure workflows.
+API contract version: 0.1.10.
+Next action required from other agent: clarify the extraction-result empty state when `candidate_obligations` are present; no frontend code was changed by backend.
