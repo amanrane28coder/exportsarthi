@@ -38,7 +38,7 @@ from app.domain.vachan import verify_quotation
 settings = get_settings()
 repository = InMemoryRepository()
 
-app = FastAPI(title="ExportSarthi API", version="0.1.7")
+app = FastAPI(title="ExportSarthi API", version="0.1.8")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[origin.strip() for origin in settings.cors_origins.split(",")],
@@ -216,7 +216,7 @@ def health():
     return {
         "status": "ok",
         "service": "exportsarthi-fastapi",
-        "version": "0.1.7",
+        "version": "0.1.8",
         "database": database,
     }
 
