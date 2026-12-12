@@ -17,8 +17,8 @@
 
 - Contract version: `1.0.0`
 - Contract location: `docs/contracts/openapi.yaml`
-- Contract commit SHA: pending
-- Contract status: in progress
+- Contract commit SHA: `b1cb7a3`
+- Contract status: frozen and pushed
 
 ## Endpoint families
 
@@ -42,4 +42,7 @@
 
 ## Next integration requirement
 
-Implement the first usable Node API against this frozen contract and preserve frontend-owned files.
+The first Node API slice is implemented and tested. Frontend integration can now
+use `GET /api/v1/health`, shipment creation, document upload, evaluation,
+workspace, obligations, replay, impact graph and audit endpoints. External AI
+extraction and the full verified statutory rulepack remain outstanding.

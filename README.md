@@ -24,3 +24,19 @@ Two demo scenarios are built in (garments → UAE; pharma → USA).
 incentive rates are notified per HS code and change by notification, so the
 assistant always points to the live source instead of quoting a stale number.
 Decision support, not legal advice.*
+
+## Backend API
+
+The first Node.js API slice persists canonical shipments and documents in SQLite.
+It exposes the health, shipment, analysis, workspace, obligation, evaluation,
+replay, impact graph and audit endpoints defined in
+[`docs/contracts/openapi.yaml`](docs/contracts/openapi.yaml).
+
+```powershell
+npm install
+npm start
+```
+
+The API listens on `http://127.0.0.1:3000/api/v1`. Run tests with `npm test`.
+Uploads are stored outside the public frontend directory in `uploads/`; SQLite
+data is stored in `data/exportsarthi.db`. Both locations are excluded from Git.
