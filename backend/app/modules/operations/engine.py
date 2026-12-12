@@ -130,7 +130,8 @@ def replan_schedule(records, planning_date, deadline, holidays=None):
 
 def build_operational_graph(shipment_id, records, schedule: dict | None = None) -> dict:
     validate_graph(records)
-    sched = {m["external_id"]: m for m in (schedule or {}).get("milestones", [])}
+    # Main feasibility milestones key by "id"; operations milestones by "external_id".
+    sched = {(m.get("external_id") or m.get("id")): m for m in (schedule or {}).get("milestones", [])}
     nodes = [{"id": f"shipment:{shipment_id}", "type": "shipment", "label": "Shipment",
               "status": (schedule or {}).get("status", "unverifiable"), "metadata": {}}]
     edges = []
