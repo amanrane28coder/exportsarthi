@@ -80,7 +80,7 @@ Use Supabase PostgreSQL as managed database and private Supabase Storage for ori
 
 ## Latest commit
 Documentation reset commit: `7a6f1af`.
-Implementation commit/push: pending.
+Implementation commit/push: `2f362c1` pushed to `Working-branch`.
 
 ## Human actions
 Update HUMAN_ACTIONS.md when Supabase project creation, credentials, CLI login, migrations, hosting, AI provider key or sponsor access is needed.
@@ -92,8 +92,7 @@ Update HUMAN_ACTIONS.md when Supabase project creation, credentials, CLI login, 
 - Live PostgreSQL and private Supabase Storage cannot be claimed until the human project/CLI actions in `HUMAN_ACTIONS.md` are completed.
 
 ## Next action
-Push the tested FastAPI vertical slice to Working-branch.
 Next backend phase: complete persisted Supabase adapters and implement the Vachan
 seeded PO/email extraction/review flow with exact quote verification tests.
 
-HANDOFF: READY after push
+HANDOFF: READY
