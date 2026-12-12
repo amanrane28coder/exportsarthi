@@ -199,6 +199,11 @@ Branch: `feature/vachan-amendments` (isolated from the newer
   verify the private `shipment-documents` bucket and server-only credentials;
   then run live database/Storage smoke tests. No production success is claimed.
 - Before merging to `Working-branch`, compare this isolated implementation
-  with the later Phase 1 work already on `origin/Working-branch`; this branch
-  was kept on its requested `1e8b6bd` base and does not include unrelated
-  integration commits.
+  with the later Phase 1 work already on `origin/Working-branch`. The fetched
+  Working-branch head is `7f65281`; its central OpenAPI contract is 0.1.11 and
+  its backend status reports a separate NVIDIA/multi-format ingestion path.
+  The existing central routes include `/shipments/{shipment_id}/documents`
+  and `/amendments`; this module exposes isolated `/vachan/...` routes.
+  Integration must choose one route/service path rather than register duplicate
+  extraction and amendment workflows. This branch was kept on its requested
+  `1e8b6bd` / 0.1.9 baseline and does not include unrelated integration commits.
