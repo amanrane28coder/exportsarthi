@@ -137,7 +137,7 @@ Vachan slice commit/push: `eba2e1a`.
 Amendment slice commit/push: `7bc676f`.
 Feasibility slice commit/push: `8119a87`.
 Tithi slice commit/push: `533ae2c`.
-Money-at-Risk slice commit/push: pending.
+Money-at-Risk slice commit/push: `f96bc92`.
 
 ## Human actions
 Update HUMAN_ACTIONS.md when Supabase project creation, credentials, CLI login, migrations, hosting, AI provider key or sponsor access is needed.
@@ -154,8 +154,8 @@ dependencies, then integrate single-evaluation aggregation across all modules.
 Supabase live persistence remains blocked until human project credentials and
 review are available; retain the explicit demo adapter meanwhile.
 
-HANDOFF: READY after Money-at-Risk slice push
-Commit SHA: pending
+HANDOFF: READY
+Commit SHA: `f96bc92`
 Feature completed: exact-source-confirmed buyer penalty pricing with Decimal arithmetic and explicit unpriced-risk behavior.
 Files changed: `backend/app/domain/money.py`, `backend/app/domain/vachan.py`, `backend/app/models.py`, `backend/app/repository.py`, `backend/app/main.py`, `backend/tests/test_money.py`, `backend/tests/test_api.py`, OpenAPI 0.1.5, exposure table migration, this status file.
 Tests: `backend/.venv/Scripts/python.exe -m pytest -q` — 29 passed; contract validation passed.
