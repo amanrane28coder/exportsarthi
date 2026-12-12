@@ -11,7 +11,7 @@ Status at stack/coordination reset: **the previous Node/Fastify experiment is no
 A prior Copilot report describes Node/Fastify + SQLite work on main in commits b1cb7a3, 0877100 and d083b76. Subsequent commits restored main to an earlier state. The inspected Working-branch tree does not contain that Node backend or API contract. Do not build on it as the production backend. Reuse domain ideas only after inspection and deliberate implementation in Python.
 
 ## Current phase
-PHASE 2 — Vachan source-grounded proposal and review flow.
+PHASE 3 — Vachan and Amendment Intelligence vertical slices.
 
 ## Required migration approach
 1. Inspect original index.html rules and README.
@@ -40,6 +40,12 @@ Completed in this phase:
   spans, creates idempotent proposed obligations, and supports human confirm/reject.
 - PDF files are accepted as document metadata but extraction explicitly reports
   that a PDF text/layout adapter is not configured.
+- Buyer emails containing revision/amendment language create candidate amendment
+  records connected to exact-source proposed obligations.
+- A prior obligation is proposed for supersession only when exactly one confirmed
+  obligation of that type matches; ambiguous history remains `needs_review`.
+- Human-confirmed supersession marks the old obligation superseded, confirms its
+  replacement and stores a fresh deterministic evaluation.
 - OpenAPI contract updated to version 0.1.2 with additive legacy registration fields.
 - Direct PostgreSQL/SQLAlchemy via `SUPABASE_DB_URL` is recommended as the primary database access path.
   Storage should use the server-only Supabase SDK and private bucket.
@@ -55,6 +61,10 @@ Completed in this phase:
 - `backend/app/repository.py`
 - `backend/tests/test_api.py`
 - `backend/tests/test_legacy_gate.py`
+- Amendment model and repository functions in `backend/app/models.py` and
+  `backend/app/repository.py`
+- Amendment timeline and resolution routes in `backend/app/main.py`
+- `backend/tests/test_api.py`
 
 ## Packages installed
 | Package | Version | Purpose | Licence |
@@ -73,7 +83,7 @@ Completed in this phase:
 ## Tests
 Executed on Python 3.12.9:
 - `backend/.venv/Scripts/python.exe -m pytest -q`
-- Result: 10 passed after Vachan upload/extraction/review flow.
+- Result: 12 passed after Vachan and Amendment Intelligence flows.
 - `npx --yes @apidevtools/swagger-cli validate docs/contracts/openapi.yaml`
 - Result: valid OpenAPI 3.1 document.
 
@@ -83,8 +93,10 @@ Contract version: 0.1.2.
 Current capability: health, canonical shipment CRUD/list/workspace,
 deterministic evaluation, document upload metadata, Vachan candidate creation
 from supported text uploads, exact source spans, and human confirm/reject.
-Tithi replay, amendment resolution implementation, scheduling, financial
-calculations and real graph traversal remain to be completed.
+Amendment candidate timeline, ambiguity protection, explicit supersession
+resolution and reevaluation are also implemented. Feasibility scheduling,
+effective-dated Tithi replay, financial calculations and real graph traversal
+remain to be completed.
 
 ## Supabase decision still required
 Use Supabase PostgreSQL as managed database and private Supabase Storage for originals. Decide and document one primary DB access path: direct PostgreSQL/SQLAlchemy via SUPABASE_DB_URL or Supabase client API. Do not create two competing persistence stacks.
@@ -93,6 +105,7 @@ Use Supabase PostgreSQL as managed database and private Supabase Storage for ori
 Documentation reset commit: `7a6f1af`.
 Implementation commit/push: `2f362c1`, `348b11a` pushed to `Working-branch`.
 Vachan slice commit/push: `eba2e1a`.
+Amendment slice commit/push: pending.
 
 ## Human actions
 Update HUMAN_ACTIONS.md when Supabase project creation, credentials, CLI login, migrations, hosting, AI provider key or sponsor access is needed.
@@ -104,15 +117,15 @@ Update HUMAN_ACTIONS.md when Supabase project creation, credentials, CLI login, 
 - Live PostgreSQL and private Supabase Storage cannot be claimed until the human project/CLI actions in `HUMAN_ACTIONS.md` are completed.
 
 ## Next action
-Next backend phase: implement and test the Amendment Intelligence vertical
-slice, then continue with feasibility and the remaining modules. Supabase live
-persistence remains blocked until human project credentials and review are
-available; retain the explicit demo adapter meanwhile.
+Next backend phase: implement backward feasibility scheduling, then effective-
+dated statutory replay. Supabase live persistence remains blocked until human
+project credentials and review are available; retain the explicit demo adapter
+meanwhile.
 
-HANDOFF: READY
-Commit SHA: `eba2e1a`
-Feature completed: TXT/CSV/EML upload bytes in demo memory adapter; source-exact, character-spanned proposed obligations; idempotent extraction; confirm/reject decision endpoint.
-Files changed: `backend/app/domain/vachan.py`, `backend/app/main.py`, `backend/app/repository.py`, `backend/tests/test_api.py`, `backend/tests/test_legacy_gate.py`, this status file.
-Tests: `backend/.venv/Scripts/python.exe -m pytest -q` — 10 passed.
+HANDOFF: READY after Amendment slice push
+Commit SHA: pending
+Feature completed: source-grounded Vachan extraction/review and explicit Amendment Intelligence change resolution without timestamp-only precedence.
+Files changed: `backend/app/models.py`, `backend/app/main.py`, `backend/app/repository.py`, `backend/tests/test_api.py`, this status file.
+Tests: `backend/.venv/Scripts/python.exe -m pytest -q` — 12 passed.
 API contract version: 0.1.2 (no breaking contract changes).
-Next action required from other agent: frontend may integrate the current shipment document upload, extraction, obligation list, and decision routes; PDF extraction remains explicitly unsupported.
+Next action required from other agent: frontend may integrate `GET /shipments/{id}/amendments` and `POST /shipments/{id}/amendments/{amendment_id}/resolve`; ambiguous candidate relationships intentionally require review.

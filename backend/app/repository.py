@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import Protocol
 from uuid import UUID, uuid4
 
-from app.models import Document, Evaluation, Obligation, Shipment
+from app.models import Amendment, Document, Evaluation, Obligation, Shipment
 
 
 class Repository(Protocol):
@@ -17,6 +17,11 @@ class Repository(Protocol):
     def update_obligation(self, shipment_id: UUID, obligation_id: UUID, decision: str, reviewer_note: str | None) -> Obligation | None: ...
     def add_evaluation(self, shipment_id: UUID, evaluation: Evaluation) -> Evaluation: ...
     def latest_evaluation(self, shipment_id: UUID) -> Evaluation | None: ...
+    def add_amendment(self, shipment_id: UUID, amendment: Amendment) -> Amendment: ...
+    def list_amendments(self, shipment_id: UUID) -> list[Amendment]: ...
+    def get_amendment(self, shipment_id: UUID, amendment_id: UUID) -> Amendment | None: ...
+    def update_amendment(self, shipment_id: UUID, amendment: Amendment) -> Amendment: ...
+    def set_obligation_status(self, shipment_id: UUID, obligation_id: UUID, status: str) -> Obligation | None: ...
 
 
 class InMemoryRepository:
@@ -26,6 +31,7 @@ class InMemoryRepository:
         self.document_contents: dict[UUID, bytes] = {}
         self.obligations: dict[UUID, list[Obligation]] = {}
         self.evaluations: dict[UUID, list[Evaluation]] = {}
+        self.amendments: dict[UUID, list[Amendment]] = {}
 
     def list_shipments(self, search: str | None = None, limit: int = 20) -> list[Shipment]:
         values = list(self.shipments.values())
@@ -44,6 +50,7 @@ class InMemoryRepository:
         self.documents[shipment.id] = []
         self.obligations[shipment.id] = []
         self.evaluations[shipment.id] = []
+        self.amendments[shipment.id] = []
         return shipment
 
     def get_shipment(self, shipment_id: UUID) -> Shipment | None:
@@ -93,3 +100,32 @@ class InMemoryRepository:
     def latest_evaluation(self, shipment_id: UUID) -> Evaluation | None:
         values = self.evaluations.get(shipment_id, [])
         return values[-1] if values else None
+
+    def add_amendment(self, shipment_id: UUID, amendment: Amendment) -> Amendment:
+        self.amendments.setdefault(shipment_id, []).append(amendment)
+        return amendment
+
+    def list_amendments(self, shipment_id: UUID) -> list[Amendment]:
+        return list(self.amendments.get(shipment_id, []))
+
+    def get_amendment(self, shipment_id: UUID, amendment_id: UUID) -> Amendment | None:
+        return next(
+            (item for item in self.amendments.get(shipment_id, []) if item.id == amendment_id),
+            None,
+        )
+
+    def update_amendment(self, shipment_id: UUID, amendment: Amendment) -> Amendment:
+        values = self.amendments.get(shipment_id, [])
+        for index, current in enumerate(values):
+            if current.id == amendment.id:
+                values[index] = amendment
+                break
+        return amendment
+
+    def set_obligation_status(self, shipment_id: UUID, obligation_id: UUID, status: str) -> Obligation | None:
+        for index, obligation in enumerate(self.obligations.get(shipment_id, [])):
+            if obligation.id == obligation_id:
+                updated = obligation.model_copy(update={"confirmation_status": status})
+                self.obligations[shipment_id][index] = updated
+                return updated
+        return None

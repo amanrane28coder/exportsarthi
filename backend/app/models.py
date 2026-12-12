@@ -1,7 +1,6 @@
 from datetime import date, datetime
 from decimal import Decimal
-from enum import Enum
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -112,6 +111,21 @@ class Obligation(BaseModel):
     source: SourceReference
     confirmation_status: str = "proposed"
     fulfilment_status: str = "unverifiable"
+
+
+class Amendment(BaseModel):
+    id: UUID = Field(default_factory=uuid4)
+    source_document_id: UUID
+    received_at: datetime
+    changed_fields: list[dict[str, Any]] = Field(default_factory=list)
+    candidate_supersession: UUID | None = None
+    confirmed_supersession: UUID | None = None
+    resolution_status: Literal["proposed", "confirmed", "rejected", "needs_review"] = "proposed"
+
+
+class AmendmentDecision(BaseModel):
+    decision: Literal["confirm_supersession", "reject_supersession", "needs_review"]
+    reviewer_note: str | None = None
 
 
 class Finding(BaseModel):

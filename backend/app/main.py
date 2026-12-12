@@ -9,6 +9,8 @@ from app.config import get_settings
 from app.domain.legacy_gate import evaluate_legacy_gate
 from app.domain.vachan import propose_obligations
 from app.models import (
+    Amendment,
+    AmendmentDecision,
     Document,
     Evaluation,
     Obligation,
@@ -175,6 +177,10 @@ async def extract_document(shipment_id: UUID, document_id: UUID):
             repository.add_obligation(shipment_id, obligation)
             for obligation in propose_obligations(document_id, original_text)
         ]
+    if not any(item.source_document_id == document_id for item in repository.list_amendments(shipment_id)):
+        amendment = create_amendment_candidate(shipment_id, document, original_text, candidate_obligations)
+        if amendment:
+            repository.add_amendment(shipment_id, amendment)
     return {
         "document_id": str(document_id),
         "status": "needs_review" if candidate_obligations else "extracted",
@@ -184,12 +190,123 @@ async def extract_document(shipment_id: UUID, document_id: UUID):
     }
 
 
+def create_amendment_candidate(shipment_id: UUID, document: Document, original_text: str, candidates: list[Obligation]) -> Amendment | None:
+    import re
+
+    if document.document_type != "buyer_email" or not re.search(
+        r"\b(amendment|revised|revision|supersed(?:e|es|ed)|change(?:d)? to|instead of)\b",
+        original_text,
+        re.IGNORECASE,
+    ):
+        return None
+
+    active = [
+        item for item in repository.list_obligations(shipment_id)
+        if item.source.document_id != str(document.id)
+        and item.confirmation_status == "confirmed"
+        and item.fulfilment_status != "not_applicable"
+    ]
+    changes = []
+    targets = set()
+    for candidate in candidates:
+        prior = [
+            item for item in active
+            if item.obligation_type == candidate.obligation_type
+            and item.requirement != candidate.requirement
+        ]
+        if prior:
+            changes.append({
+                "field": candidate.obligation_type,
+                "prior_requirement": prior[0].requirement,
+                "proposed_requirement": candidate.requirement,
+                "prior_obligation_id": str(prior[0].id),
+                "proposed_obligation_id": str(candidate.id),
+                "ambiguous_prior": len(prior) > 1,
+            })
+            if len(prior) == 1:
+                targets.add(prior[0].id)
+    if not changes:
+        changes = [{
+            "field": candidate.obligation_type,
+            "proposed_requirement": candidate.requirement,
+            "proposed_obligation_id": str(candidate.id),
+            "ambiguous_prior": False,
+        } for candidate in candidates]
+
+    candidate_target = next(iter(targets)) if len(targets) == 1 and not any(
+        item["ambiguous_prior"] for item in changes
+    ) else None
+    return Amendment(
+        source_document_id=document.id,
+        received_at=document.uploaded_at,
+        changed_fields=changes,
+        candidate_supersession=candidate_target,
+        resolution_status="proposed" if candidate_target else "needs_review",
+    )
+
+
 @app.get("/api/v1/shipments/{shipment_id}/obligations")
 def list_obligations(shipment_id: UUID):
     shipment = repository.get_shipment(shipment_id)
     if not shipment:
         raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Shipment was not found"})
     return {"items": repository.list_obligations(shipment_id)}
+
+
+@app.get("/api/v1/shipments/{shipment_id}/amendments")
+def list_amendments(shipment_id: UUID):
+    shipment = repository.get_shipment(shipment_id)
+    if not shipment:
+        raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Shipment was not found"})
+    return {"items": repository.list_amendments(shipment_id)}
+
+
+@app.post("/api/v1/shipments/{shipment_id}/amendments/{amendment_id}/resolve")
+def resolve_amendment(shipment_id: UUID, amendment_id: UUID, payload: AmendmentDecision):
+    amendment = repository.get_amendment(shipment_id, amendment_id)
+    if not amendment:
+        raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Amendment was not found"})
+
+    affected_obligation_ids: list[str] = []
+    if payload.decision == "confirm_supersession":
+        if not amendment.candidate_supersession:
+            raise HTTPException(
+                status_code=409,
+                detail={"error": "needs_review", "message": "Amendment has no unambiguous prior obligation to supersede"},
+            )
+        prior = repository.set_obligation_status(
+            shipment_id,
+            amendment.candidate_supersession,
+            "superseded",
+        )
+        if not prior:
+            raise HTTPException(status_code=409, detail={"error": "stale_amendment", "message": "Prior obligation no longer exists"})
+        affected_obligation_ids.append(str(prior.id))
+        for change in amendment.changed_fields:
+            proposed_id = change.get("proposed_obligation_id")
+            if proposed_id:
+                updated = repository.set_obligation_status(shipment_id, UUID(proposed_id), "confirmed")
+                if updated:
+                    affected_obligation_ids.append(str(updated.id))
+        updated_amendment = amendment.model_copy(update={
+            "confirmed_supersession": amendment.candidate_supersession,
+            "resolution_status": "confirmed",
+        })
+    elif payload.decision == "reject_supersession":
+        updated_amendment = amendment.model_copy(update={"resolution_status": "rejected"})
+    else:
+        updated_amendment = amendment.model_copy(update={"resolution_status": "needs_review"})
+
+    repository.update_amendment(shipment_id, updated_amendment)
+    if affected_obligation_ids:
+        shipment = repository.get_shipment(shipment_id)
+        if shipment:
+            repository.add_evaluation(shipment_id, evaluate_legacy_gate(shipment))
+    return {
+        "amendment": updated_amendment,
+        "affected_obligation_ids": affected_obligation_ids,
+        "reevaluation_required": bool(affected_obligation_ids),
+    }
 
 
 @app.patch("/api/v1/shipments/{shipment_id}/obligations/{obligation_id}/decision")

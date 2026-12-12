@@ -70,3 +70,100 @@ def test_upload_extract_and_decide_obligation():
     )
     assert decision.status_code == 200
     assert decision.json()["confirmation_status"] == "confirmed"
+
+
+def test_confirmed_amendment_supersedes_only_unambiguous_prior():
+    created = client.post("/api/v1/shipments", json={
+        "buyer_name": "Amendment Buyer",
+        "product_description": "garments",
+        "destination_country": "UAE",
+        "quantity": "100",
+        "quantity_unit": "pieces",
+    })
+    shipment_id = created.json()["id"]
+
+    original_upload = client.post(
+        f"/api/v1/shipments/{shipment_id}/documents",
+        data={"document_type": "purchase_order"},
+        files={"file": ("po.txt", b"Delivery date is 10 June.", "text/plain")},
+    )
+    original_id = original_upload.json()["id"]
+    original_extraction = client.post(
+        f"/api/v1/shipments/{shipment_id}/documents/{original_id}/extract"
+    ).json()
+    original_obligation = original_extraction["candidate_obligations"][0]
+    client.patch(
+        f"/api/v1/shipments/{shipment_id}/obligations/{original_obligation['id']}/decision",
+        json={"decision": "confirm"},
+    )
+
+    amendment_upload = client.post(
+        f"/api/v1/shipments/{shipment_id}/documents",
+        data={"document_type": "buyer_email"},
+        files={"file": ("amendment.eml", b"Amendment: Revised delivery date is 15 June.", "message/rfc822")},
+    )
+    amendment_id = amendment_upload.json()["id"]
+    extraction = client.post(
+        f"/api/v1/shipments/{shipment_id}/documents/{amendment_id}/extract"
+    )
+    assert extraction.status_code == 200
+    amendment = client.get(f"/api/v1/shipments/{shipment_id}/amendments").json()["items"][0]
+    assert amendment["candidate_supersession"] == original_obligation["id"]
+    assert amendment["resolution_status"] == "proposed"
+
+    resolved = client.post(
+        f"/api/v1/shipments/{shipment_id}/amendments/{amendment['id']}/resolve",
+        json={"decision": "confirm_supersession"},
+    )
+    assert resolved.status_code == 200
+    assert resolved.json()["reevaluation_required"] is True
+    obligations = client.get(f"/api/v1/shipments/{shipment_id}/obligations").json()["items"]
+    statuses = {item["id"]: item["confirmation_status"] for item in obligations}
+    assert statuses[original_obligation["id"]] == "superseded"
+    replacement_id = extraction.json()["candidate_obligations"][0]["id"]
+    assert statuses[replacement_id] == "confirmed"
+
+
+def test_ambiguous_amendment_cannot_auto_supersede():
+    created = client.post("/api/v1/shipments", json={
+        "buyer_name": "Conflict Buyer",
+        "product_description": "garments",
+        "destination_country": "UAE",
+        "quantity": "100",
+        "quantity_unit": "pieces",
+    })
+    shipment_id = created.json()["id"]
+
+    for filename, text in [
+        ("po1.txt", b"Delivery date is 10 June."),
+        ("po2.txt", b"Delivery date is 11 June."),
+    ]:
+        uploaded = client.post(
+            f"/api/v1/shipments/{shipment_id}/documents",
+            data={"document_type": "purchase_order"},
+            files={"file": (filename, text, "text/plain")},
+        )
+        doc_id = uploaded.json()["id"]
+        candidate = client.post(
+            f"/api/v1/shipments/{shipment_id}/documents/{doc_id}/extract"
+        ).json()["candidate_obligations"][0]
+        client.patch(
+            f"/api/v1/shipments/{shipment_id}/obligations/{candidate['id']}/decision",
+            json={"decision": "confirm"},
+        )
+
+    uploaded = client.post(
+        f"/api/v1/shipments/{shipment_id}/documents",
+        data={"document_type": "buyer_email"},
+        files={"file": ("amendment.eml", b"Amendment: Revised delivery date is 15 June.", "message/rfc822")},
+    )
+    doc_id = uploaded.json()["id"]
+    client.post(f"/api/v1/shipments/{shipment_id}/documents/{doc_id}/extract")
+    amendment = client.get(f"/api/v1/shipments/{shipment_id}/amendments").json()["items"][0]
+    assert amendment["candidate_supersession"] is None
+    assert amendment["resolution_status"] == "needs_review"
+    response = client.post(
+        f"/api/v1/shipments/{shipment_id}/amendments/{amendment['id']}/resolve",
+        json={"decision": "confirm_supersession"},
+    )
+    assert response.status_code == 409
