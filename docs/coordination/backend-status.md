@@ -115,7 +115,7 @@ Documentation reset commit: `7a6f1af`.
 Implementation commit/push: `2f362c1`, `348b11a` pushed to `Working-branch`.
 Vachan slice commit/push: `eba2e1a`.
 Amendment slice commit/push: `7bc676f`.
-Feasibility slice commit/push: pending.
+Feasibility slice commit/push: `8119a87`.
 
 ## Human actions
 Update HUMAN_ACTIONS.md when Supabase project creation, credentials, CLI login, migrations, hosting, AI provider key or sponsor access is needed.
@@ -132,8 +132,8 @@ persistence remains blocked until human
 project credentials and review are available; retain the explicit demo adapter
 meanwhile.
 
-HANDOFF: READY after feasibility slice push
-Commit SHA: pending
+HANDOFF: READY
+Commit SHA: `8119a87`
 Feature completed: validated user-supplied task DAG and provenance-aware backward feasibility schedule.
 Files changed: `backend/app/domain/feasibility.py`, `backend/app/models.py`, `backend/app/repository.py`, `backend/app/main.py`, `backend/tests/test_feasibility.py`, `backend/tests/test_api.py`, `docs/contracts/openapi.yaml`, this status file.
 Tests: `backend/.venv/Scripts/python.exe -m pytest -q` — 18 passed.
