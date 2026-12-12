@@ -11,7 +11,7 @@ Status at stack/coordination reset: **the previous Node/Fastify experiment is no
 A prior Copilot report describes Node/Fastify + SQLite work on main in commits b1cb7a3, 0877100 and d083b76. Subsequent commits restored main to an earlier state. The inspected Working-branch tree does not contain that Node backend or API contract. Do not build on it as the production backend. Reuse domain ideas only after inspection and deliberate implementation in Python.
 
 ## Current phase
-PHASE 8 — Integrated readiness aggregation.
+PHASE 8 — Integrated readiness and source-grounded fulfilment review.
 
 ## Required migration approach
 1. Inspect original index.html rules and README.
@@ -82,6 +82,12 @@ Completed in this phase:
   amendment resolution and Tithi replay now refresh/use the shared aggregate.
 - Workspace responses now include stored amendments and exposures rather
   than empty placeholders.
+- Added a human fulfilment-review endpoint for confirmed obligations. It checks
+  evidence-document ownership and UTF-8 source bytes, validates exact quotation
+  and character offsets, and requires explicit offsets for repeated quotations.
+- Fulfilment review decisions are append-only in obligation history and
+  update the aggregate evaluation; the impact graph links evidence documents
+  to the obligation. PDF evidence is explicitly rejected until extraction exists.
 - OpenAPI contract updated to version 0.1.2 with additive legacy registration fields.
 - Direct PostgreSQL/SQLAlchemy via `SUPABASE_DB_URL` is recommended as the primary database access path.
   Storage should use the server-only Supabase SDK and private bucket.
@@ -113,6 +119,9 @@ Completed in this phase:
   amendment impact response, OpenAPI update to 0.1.6 and graph tests.
 - `backend/app/models.py`, `backend/app/main.py`, API regression tests and
   OpenAPI update to 0.1.7 for cross-module evaluation aggregation.
+- `backend/app/models.py`, `backend/app/repository.py`,
+  `backend/app/domain/impact_graph.py`, `backend/app/main.py`,
+  `backend/tests/test_api.py` and OpenAPI 0.1.8 for source-grounded fulfilment review.
 
 ## Packages installed
 | Package | Version | Purpose | Licence |
@@ -131,7 +140,8 @@ Completed in this phase:
 ## Tests
 Executed on Python 3.12.9:
 - `backend/.venv/Scripts/python.exe -m pytest -q`
-- Result: 34 passed after all six module slices and integrated evaluation.
+- Result: 35 passed after all six module slices, integrated evaluation and
+  source-grounded fulfilment review.
 - `npx --yes @apidevtools/swagger-cli validate docs/contracts/openapi.yaml`
 - Result: valid OpenAPI 3.1 document.
 - Verified pulled frontend commits `ada38e9` and `cf26b20`:
@@ -139,7 +149,7 @@ Executed on Python 3.12.9:
 
 ## API/schema
 Backend owns docs/contracts/openapi.yaml.
-Contract version: 0.1.7.
+Contract version: 0.1.8.
 Current capability: health, canonical shipment CRUD/list/workspace,
 deterministic evaluation, document upload metadata, Vachan candidate creation
 from supported text uploads, exact source spans, and human confirm/reject.
@@ -151,7 +161,10 @@ penalty calculation and unpriced risk are implemented. The graph now connects
 the current in-memory canonical domain records and supports bounded impact
 tracing. The evaluation aggregates confirmed obligations, feasibility, dated
 Tithi and exposure outcomes. Verified incentive data, evidence-verification
-workflow, remote persistence and frontend integration remain outstanding.
+for automated semantics, authenticated reviewer identity, verified incentive
+data, remote persistence and frontend integration remain outstanding. The
+human review API verifies evidence quotations/spans but does not infer whether
+the evidence semantically satisfies an obligation.
 
 ## Supabase decision still required
 Use Supabase PostgreSQL as managed database and private Supabase Storage for originals. Decide and document one primary DB access path: direct PostgreSQL/SQLAlchemy via SUPABASE_DB_URL or Supabase client API. Do not create two competing persistence stacks.
@@ -166,6 +179,7 @@ Tithi slice commit/push: `533ae2c`.
 Money-at-Risk slice commit/push: `f96bc92`.
 Impact graph slice commit: `dc8147f`.
 Integrated evaluation slice commit: `502a46b`.
+Fulfilment evidence review slice commit/push: pending.
 
 ## Human actions
 Update HUMAN_ACTIONS.md when Supabase project creation, credentials, CLI login, migrations, hosting, AI provider key or sponsor access is needed.
@@ -177,17 +191,18 @@ Update HUMAN_ACTIONS.md when Supabase project creation, credentials, CLI login, 
 - Live PostgreSQL and private Supabase Storage cannot be claimed until the human project/CLI actions in `HUMAN_ACTIONS.md` are completed.
 
 ## Next action
-Next backend phase: add a source-grounded human fulfilment review flow so
-obligations can move from UNVERIFIABLE to SATISFIED/UNSATISFIED only with
-verified evidence. Supabase live persistence remains blocked until human
-project setup, credentials and policy review are complete.
+Next backend phase: implement and test the production Supabase PostgreSQL and
+private Storage adapters after human project setup, credentials and policy
+review are complete. Coordinate frontend integration of contract 0.1.8 first.
 
 ACKNOWLEDGED: frontend React/Vite foundation commits `ada38e9` and `cf26b20`; local tests, build and lint passed.
 
-HANDOFF: READY
-Commit SHA: `502a46b` (integrated evaluation; status handoff follows)
-Feature completed: authoritative evaluation now aggregates obligation, physical feasibility, dated statutory-rule and financial exposure findings; workspace returns populated amendment/exposure records.
-Files changed: `backend/app/main.py`, `backend/app/models.py`, `backend/tests/test_api.py`, `docs/contracts/openapi.yaml`, this status file.
-Tests: `backend/.venv/Scripts/python.exe -m pytest -q` — 34 passed; `npx --yes @apidevtools/swagger-cli validate docs/contracts/openapi.yaml` — valid.
-API contract version: 0.1.7.
-Next action required from other agent: integrate evaluation request `evaluation_date`/`event_type`, render aggregated findings and populated workspace records, and consume the impact graph endpoint.
+ACKNOWLEDGED: frontend React/Vite foundation commits `ada38e9` and `cf26b20`; local tests, build and lint passed.
+
+HANDOFF: READY after fulfilment review push
+Commit SHA: pending
+Feature completed: authoritative aggregate plus exact-source human fulfilment review, append-only review history and evidence-to-obligation graph links.
+Files changed: `backend/app/main.py`, `backend/app/models.py`, `backend/app/repository.py`, `backend/app/domain/impact_graph.py`, `backend/tests/test_api.py`, `docs/contracts/openapi.yaml`, this status file.
+Tests: `backend/.venv/Scripts/python.exe -m pytest -q` — 35 passed; `npx --yes @apidevtools/swagger-cli validate docs/contracts/openapi.yaml` — valid.
+API contract version: 0.1.8.
+Next action required from other agent: consume `/obligations/{obligation_id}/fulfilment-review`, render its evidence/review history, submit dated evaluation requests and display populated workspace findings/graph. The endpoint verifies source quotation, while a human reviewer remains responsible for the satisfaction judgment.

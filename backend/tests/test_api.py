@@ -123,6 +123,112 @@ def test_tithi_date_is_required_when_rules_exist():
     assert not any(item["code"] == "TITHI_EVENT_DATE_REQUIRED" for item in dated["unverifiable_items"])
 
 
+def test_fulfilment_review_requires_exact_source_and_updates_readiness_graph():
+    created = client.post("/api/v1/shipments", json={
+        "buyer_name": "Evidence Buyer",
+        "product_description": "garments",
+        "destination_country": "UAE",
+        "quantity": "10",
+        "has_iec": True,
+        "has_ad_code": True,
+        "has_gst_lut": True,
+        "has_rcmc": True,
+    })
+    shipment_id = created.json()["id"]
+    po = client.post(
+        f"/api/v1/shipments/{shipment_id}/documents",
+        data={"document_type": "purchase_order"},
+        files={"file": ("po.txt", b"Packaging must use export-grade cartons.", "text/plain")},
+    )
+    obligation = client.post(
+        f"/api/v1/shipments/{shipment_id}/documents/{po.json()['id']}/extract"
+    ).json()["candidate_obligations"][0]
+    client.patch(
+        f"/api/v1/shipments/{shipment_id}/obligations/{obligation['id']}/decision",
+        json={"decision": "confirm"},
+    )
+    quotation = "cartons match export-grade packaging requirements."
+    evidence_text = (
+        "Inspector note: cartons match export-grade packaging requirements. "
+        "Inspector confirmed: cartons match export-grade packaging requirements."
+    )
+    evidence = client.post(
+        f"/api/v1/shipments/{shipment_id}/documents",
+        data={"document_type": "packing_list"},
+        files={
+            "file": (
+                "inspection.txt",
+                evidence_text.encode("utf-8"),
+                "text/plain",
+            )
+        },
+    )
+    review_url = (
+        f"/api/v1/shipments/{shipment_id}/obligations/{obligation['id']}/fulfilment-review"
+    )
+
+    invalid = client.post(review_url, json={
+        "status": "satisfied",
+        "evidence_document_id": evidence.json()["id"],
+        "quoted_text": "The cartons were inspected and approved.",
+    })
+    assert invalid.status_code == 422
+    still_unverifiable = client.get(
+        f"/api/v1/shipments/{shipment_id}/obligations"
+    ).json()["items"][0]
+    assert still_unverifiable["fulfilment_status"] == "unverifiable"
+
+    ambiguous = client.post(review_url, json={
+        "status": "satisfied",
+        "evidence_document_id": evidence.json()["id"],
+        "quoted_text": quotation,
+    })
+    assert ambiguous.status_code == 409
+    start = evidence_text.index(quotation)
+    reviewed = client.post(review_url, json={
+        "status": "satisfied",
+        "evidence_document_id": evidence.json()["id"],
+        "quoted_text": quotation,
+        "start_character": start,
+        "end_character": start + len(quotation),
+        "reviewer_note": "Checked against the packing evidence.",
+    })
+    assert reviewed.status_code == 200
+    obligation_data = reviewed.json()
+    assert obligation_data["fulfilment_status"] == "satisfied"
+    assert obligation_data["fulfilment_evidence"]["quoted_text"] == quotation
+    assert obligation_data["fulfilment_reviewed_at"]
+    assert len(obligation_data["fulfilment_reviews"]) == 1
+    evaluation = client.post(f"/api/v1/shipments/{shipment_id}/evaluate").json()
+    assert not any(
+        item["code"] == "CONFIRMED_OBLIGATION_UNVERIFIABLE"
+        for item in evaluation["unverifiable_items"]
+    )
+    graph = client.get(f"/api/v1/shipments/{shipment_id}/impact-graph").json()
+    assert any(edge["relationship"] == "supports_fulfilment" for edge in graph["edges"])
+
+    corrected = client.post(review_url, json={
+        "status": "unsatisfied",
+        "evidence_document_id": evidence.json()["id"],
+        "quoted_text": quotation,
+        "start_character": start,
+        "end_character": start + len(quotation),
+        "reviewer_note": "Correction after second review.",
+    }).json()
+    assert corrected["fulfilment_status"] == "unsatisfied"
+    assert [item["status"] for item in corrected["fulfilment_reviews"]] == [
+        "satisfied",
+        "unsatisfied",
+    ]
+    corrected_evaluation = client.post(
+        f"/api/v1/shipments/{shipment_id}/evaluate"
+    ).json()
+    assert any(
+        item["code"] == "CONFIRMED_OBLIGATION_UNSATISFIED"
+        for item in corrected_evaluation["blockers"]
+    )
+
+
 def test_upload_extract_and_decide_obligation():
     created = client.post("/api/v1/shipments", json={
         "buyer_name": "Vachan Buyer",

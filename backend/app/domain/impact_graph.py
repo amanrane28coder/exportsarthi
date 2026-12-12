@@ -28,11 +28,16 @@ def build_impact_graph(
         "metadata": {"destination_country": shipment.destination_country},
     }]
     edges: list[dict[str, str]] = []
+    edge_ids: set[str] = set()
     obligation_ids = {item.id for item in obligations}
 
     def add_edge(source: str, target: str, relationship: str) -> None:
+        edge_id = f"edge:{source}:{target}:{relationship}"
+        if edge_id in edge_ids:
+            return
+        edge_ids.add(edge_id)
         edges.append({
-            "id": f"edge:{source}:{target}:{relationship}",
+            "id": edge_id,
             "source": source,
             "target": target,
             "relationship": relationship,
@@ -60,12 +65,33 @@ def build_impact_graph(
             "metadata": {
                 "obligation_type": obligation.obligation_type,
                 "fulfilment_status": obligation.fulfilment_status,
+                "fulfilment_evidence": (
+                    obligation.fulfilment_evidence.model_dump(mode="json")
+                    if obligation.fulfilment_evidence
+                    else None
+                ),
+                "fulfilment_reviews": [
+                    review.model_dump(mode="json")
+                    for review in obligation.fulfilment_reviews
+                ],
             },
         })
         add_edge(obligation_node, shipment_node, "affects_readiness")
         document_node = f"document:{obligation.source.document_id}"
-        if any(document.id == UUID(obligation.source.document_id) for document in documents):
+        if any(str(document.id) == obligation.source.document_id for document in documents):
             add_edge(document_node, obligation_node, "supports")
+        fulfilment_evidence = [
+            review.evidence for review in obligation.fulfilment_reviews
+        ]
+        if not fulfilment_evidence and obligation.fulfilment_evidence:
+            fulfilment_evidence = [obligation.fulfilment_evidence]
+        for evidence in fulfilment_evidence:
+            evidence_document_node = f"document:{evidence.document_id}"
+            if any(
+                str(document.id) == evidence.document_id
+                for document in documents
+            ):
+                add_edge(evidence_document_node, obligation_node, "supports_fulfilment")
 
     for amendment in amendments:
         amendment_node = f"amendment:{amendment.id}"

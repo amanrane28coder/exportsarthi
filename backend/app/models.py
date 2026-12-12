@@ -77,6 +77,13 @@ class SourceReference(BaseModel):
     normalized_bbox: list[float] | None = None
 
 
+class FulfilmentReview(BaseModel):
+    status: Literal["satisfied", "unsatisfied"]
+    evidence: SourceReference
+    reviewed_at: datetime
+    reviewer_note: str | None = None
+
+
 class Document(BaseModel):
     id: UUID
     document_type: str
@@ -111,6 +118,10 @@ class Obligation(BaseModel):
     source: SourceReference
     confirmation_status: str = "proposed"
     fulfilment_status: str = "unverifiable"
+    fulfilment_evidence: SourceReference | None = None
+    fulfilment_reviewed_at: datetime | None = None
+    fulfilment_reviewer_note: str | None = None
+    fulfilment_reviews: list[FulfilmentReview] = Field(default_factory=list)
 
 
 class Amendment(BaseModel):
@@ -169,6 +180,15 @@ class EvaluationRequest(BaseModel):
     evaluation_date: date | None = None
     event_type: str | None = None
     reason: str | None = None
+
+
+class FulfilmentReviewRequest(BaseModel):
+    status: Literal["satisfied", "unsatisfied"]
+    evidence_document_id: UUID
+    quoted_text: str = Field(min_length=1)
+    start_character: int | None = Field(default=None, ge=0)
+    end_character: int | None = Field(default=None, ge=0)
+    reviewer_note: str | None = None
 
 
 class PenaltyExposureRequest(BaseModel):

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExportSarthi API
-  version: 0.1.7
+  version: 0.1.8
   description: Initial shared contract for React/Vite frontend and FastAPI backend. Backend is authoritative for business decisions.
 servers:
   - url: http://localhost:8000/api/v1
@@ -192,6 +192,29 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Obligation"}
+  /shipments/{shipment_id}/obligations/{obligation_id}/fulfilment-review:
+    parameters:
+      - $ref: "#/components/parameters/ShipmentId"
+      - name: obligation_id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      tags: [Obligations]
+      operationId: reviewObligationFulfilment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/FulfilmentReviewRequest"}
+      responses:
+        "200":
+          description: Human-reviewed obligation with an exact-source evidence quotation
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Obligation"}
+        "409": {description: Obligation is not confirmed or evidence quotation is ambiguous}
+        "422": {$ref: "#/components/responses/ValidationError"}
   /shipments/{shipment_id}/amendments:
     parameters:
       - $ref: "#/components/parameters/ShipmentId"
@@ -531,6 +554,33 @@ components:
         source: {$ref: "#/components/schemas/SourceReference"}
         confirmation_status: {type: string, enum: [proposed, confirmed, rejected, superseded, needs_review]}
         fulfilment_status: {type: string, enum: [satisfied, unsatisfied, unverifiable]}
+        fulfilment_evidence:
+          oneOf:
+            - {$ref: "#/components/schemas/SourceReference"}
+            - type: "null"
+        fulfilment_reviewed_at: {type: [string, "null"], format: date-time}
+        fulfilment_reviewer_note: {type: [string, "null"]}
+        fulfilment_reviews:
+          type: array
+          items: {$ref: "#/components/schemas/FulfilmentReview"}
+    FulfilmentReviewRequest:
+      type: object
+      required: [status, evidence_document_id, quoted_text]
+      properties:
+        status: {type: string, enum: [satisfied, unsatisfied]}
+        evidence_document_id: {type: string, format: uuid}
+        quoted_text: {type: string, minLength: 1}
+        start_character: {type: integer, minimum: 0}
+        end_character: {type: integer, minimum: 0}
+        reviewer_note: {type: string}
+    FulfilmentReview:
+      type: object
+      required: [status, evidence, reviewed_at]
+      properties:
+        status: {type: string, enum: [satisfied, unsatisfied]}
+        evidence: {$ref: "#/components/schemas/SourceReference"}
+        reviewed_at: {type: string, format: date-time}
+        reviewer_note: {type: [string, "null"]}
     Amendment:
       type: object
       required: [id, received_at, resolution_status]

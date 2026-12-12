@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import Protocol
 from uuid import UUID, uuid4
 
-from app.models import Amendment, Document, Evaluation, FinancialExposure, Obligation, Shipment, StatutoryRule
+from app.models import Amendment, Document, Evaluation, FinancialExposure, FulfilmentReview, Obligation, Shipment, SourceReference, StatutoryRule
 
 
 class Repository(Protocol):
@@ -15,6 +15,7 @@ class Repository(Protocol):
     def add_obligation(self, shipment_id: UUID, obligation: Obligation) -> Obligation: ...
     def list_obligations(self, shipment_id: UUID) -> list[Obligation]: ...
     def update_obligation(self, shipment_id: UUID, obligation_id: UUID, decision: str, reviewer_note: str | None) -> Obligation | None: ...
+    def review_obligation_fulfilment(self, shipment_id: UUID, obligation_id: UUID, status: str, evidence: SourceReference, reviewed_at: datetime, reviewer_note: str | None) -> Obligation | None: ...
     def add_evaluation(self, shipment_id: UUID, evaluation: Evaluation) -> Evaluation: ...
     def latest_evaluation(self, shipment_id: UUID) -> Evaluation | None: ...
     def add_amendment(self, shipment_id: UUID, amendment: Amendment) -> Amendment: ...
@@ -98,6 +99,34 @@ class InMemoryRepository:
             if obligation.id == obligation_id:
                 confirmation_status = "confirmed" if decision == "confirm" else "rejected"
                 updated = obligation.model_copy(update={"confirmation_status": confirmation_status})
+                self.obligations[shipment_id][index] = updated
+                return updated
+        return None
+
+    def review_obligation_fulfilment(
+        self,
+        shipment_id: UUID,
+        obligation_id: UUID,
+        status: str,
+        evidence: SourceReference,
+        reviewed_at: datetime,
+        reviewer_note: str | None,
+    ) -> Obligation | None:
+        for index, obligation in enumerate(self.obligations.get(shipment_id, [])):
+            if obligation.id == obligation_id:
+                review = FulfilmentReview(
+                    status=status,
+                    evidence=evidence,
+                    reviewed_at=reviewed_at,
+                    reviewer_note=reviewer_note,
+                )
+                updated = obligation.model_copy(update={
+                    "fulfilment_status": status,
+                    "fulfilment_evidence": evidence,
+                    "fulfilment_reviewed_at": reviewed_at,
+                    "fulfilment_reviewer_note": reviewer_note,
+                    "fulfilment_reviews": [*obligation.fulfilment_reviews, review],
+                })
                 self.obligations[shipment_id][index] = updated
                 return updated
         return None

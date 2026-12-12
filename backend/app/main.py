@@ -20,6 +20,7 @@ from app.models import (
     Evaluation,
     EvaluationRequest,
     FinancialExposure,
+    FulfilmentReviewRequest,
     Finding,
     FeasibilityPlanInput,
     Obligation,
@@ -27,6 +28,7 @@ from app.models import (
     Shipment,
     ShipmentCreate,
     ShipmentPatch,
+    SourceReference,
     RuleReplayInput,
 )
 from app.repository import InMemoryRepository
@@ -649,3 +651,101 @@ def decide_obligation(shipment_id: UUID, obligation_id: UUID, payload: dict):
     if shipment:
         repository.add_evaluation(shipment_id, evaluate_with_exposures(shipment))
     return obligation
+
+
+@app.post("/api/v1/shipments/{shipment_id}/obligations/{obligation_id}/fulfilment-review")
+def review_obligation_fulfilment(
+    shipment_id: UUID,
+    obligation_id: UUID,
+    payload: FulfilmentReviewRequest,
+):
+    shipment = repository.get_shipment(shipment_id)
+    if not shipment:
+        raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Shipment was not found"})
+    obligation = next(
+        (item for item in repository.list_obligations(shipment_id) if item.id == obligation_id),
+        None,
+    )
+    if not obligation:
+        raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Obligation was not found"})
+    if obligation.confirmation_status != "confirmed":
+        raise HTTPException(
+            status_code=409,
+            detail={"error": "obligation_not_confirmed", "message": "Only confirmed obligations can receive fulfilment review"},
+        )
+
+    evidence_document = next(
+        (item for item in repository.list_documents(shipment_id) if item.id == payload.evidence_document_id),
+        None,
+    )
+    if not evidence_document:
+        raise HTTPException(status_code=404, detail={"error": "evidence_document_not_found", "message": "Evidence document was not found for this shipment"})
+    if evidence_document.mime_type == "application/pdf":
+        raise HTTPException(
+            status_code=422,
+            detail={"error": "evidence_extraction_unavailable", "message": "PDF text/layout extraction is not configured"},
+        )
+    content = repository.get_document_content(evidence_document.id)
+    if content is None:
+        raise HTTPException(status_code=422, detail={"error": "source_unavailable", "message": "Original evidence bytes are unavailable"})
+    try:
+        original_text = content.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={"error": "evidence_unreadable", "message": "Evidence document is not valid UTF-8 text"},
+        ) from exc
+
+    if (payload.start_character is None) != (payload.end_character is None):
+        raise HTTPException(
+            status_code=422,
+            detail={"error": "invalid_evidence_span", "message": "Both character offsets must be provided together"},
+        )
+    if payload.start_character is not None and payload.end_character is not None:
+        start = payload.start_character
+        end = payload.end_character
+        if end <= start or original_text[start:end] != payload.quoted_text:
+            raise HTTPException(
+                status_code=422,
+                detail={"error": "evidence_quote_mismatch", "message": "Quoted evidence does not match the original text at the supplied span"},
+            )
+    else:
+        starts = []
+        cursor = 0
+        while True:
+            found = original_text.find(payload.quoted_text, cursor)
+            if found < 0:
+                break
+            starts.append(found)
+            cursor = found + 1
+        if not starts:
+            raise HTTPException(
+                status_code=422,
+                detail={"error": "evidence_quote_mismatch", "message": "Quoted evidence does not match the original document"},
+            )
+        if len(starts) > 1:
+            raise HTTPException(
+                status_code=409,
+                detail={"error": "evidence_span_ambiguous", "message": "Repeated evidence quotation requires exact character offsets"},
+            )
+        start = starts[0]
+        end = start + len(payload.quoted_text)
+
+    evidence = SourceReference(
+        document_id=str(evidence_document.id),
+        start_character=start,
+        end_character=end,
+        quoted_text=payload.quoted_text,
+    )
+    reviewed = repository.review_obligation_fulfilment(
+        shipment_id,
+        obligation_id,
+        payload.status,
+        evidence,
+        datetime.now(timezone.utc),
+        payload.reviewer_note,
+    )
+    if not reviewed:
+        raise HTTPException(status_code=404, detail={"error": "obligation_not_found", "message": "Obligation was not found"})
+    repository.add_evaluation(shipment_id, evaluate_with_exposures(shipment))
+    return reviewed
