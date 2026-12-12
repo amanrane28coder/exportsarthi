@@ -27,6 +27,7 @@ from app.persistence import (
 )
 from app.repository import InMemoryRepository
 from app.storage import DocumentStorageError, SupabaseDocumentStorage
+from app.supabase_smoke_test import run_smoke_test
 
 
 class MemoryObjectStorage:
@@ -191,6 +192,15 @@ def test_database_transaction_rolls_back_related_records_and_audit(tmp_path):
     assert repository.list_audit_events(shipment.id) == []
 
 
+def test_supabase_smoke_test_rolls_back_synthetic_records_and_removes_storage(tmp_path):
+    repository, engine, storage = repository_for_test(tmp_path)
+    run_smoke_test(repository)
+
+    assert repository.list_shipments() == []
+    assert storage.objects == {}
+    engine.dispose()
+
+
 def test_storage_upload_is_removed_when_metadata_transaction_fails(tmp_path):
     repository, engine, storage = repository_for_test(tmp_path)
     shipment = sample_shipment()
@@ -237,19 +247,71 @@ def test_storage_failure_does_not_create_document_metadata(tmp_path):
     assert repository.list_documents(shipment.id) == []
 
 
-def test_repository_factory_keeps_demo_mode_and_rejects_missing_live_credentials():
-    assert isinstance(build_repository(Settings(demo_mode=True)), InMemoryRepository)
+def test_persistent_storage_accepts_spreadsheets_with_generated_object_keys(tmp_path):
+    repository, _, storage = repository_for_test(tmp_path)
+    shipment = sample_shipment()
+    repository.create_shipment(shipment)
+    document = Document(
+        id=uuid4(),
+        document_type="purchase_order",
+        filename="../../customer-order.xlsx",
+        mime_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        processing_status="uploaded",
+        uploaded_at=datetime.now(timezone.utc),
+    )
+
+    repository.add_document_with_content(shipment.id, document, b"PK\x03\x04workbook")
+
+    assert repository.list_documents(shipment.id)[0].id == document.id
+    assert next(iter(storage.objects)).endswith(".xlsx")
+    assert "../../customer-order.xlsx" not in next(iter(storage.objects))
+
+
+def test_repository_factory_keeps_demo_mode_and_rejects_missing_live_credentials(monkeypatch):
+    for key in (
+        "DEMO_MODE",
+        "SUPABASE_DB_URL",
+        "SUPABASE_URL",
+        "SUPABASE_SECRET_KEY",
+        "SUPABASE_SERVICE_ROLE_KEY",
+    ):
+        monkeypatch.delenv(key, raising=False)
+
+    assert isinstance(
+        build_repository(Settings(_env_file=None, demo_mode=True)),
+        InMemoryRepository,
+    )
 
     with pytest.raises(PersistenceConfigurationError, match="SUPABASE_DB_URL"):
-        build_repository(Settings(demo_mode=False))
+        build_repository(Settings(_env_file=None, demo_mode=False))
     with pytest.raises(PersistenceConfigurationError, match="SUPABASE_URL"):
-        build_repository(Settings(demo_mode=False, supabase_db_url="postgresql://test:test@localhost/db"))
+        build_repository(Settings(
+            _env_file=None,
+            demo_mode=False,
+            supabase_db_url="postgresql://test:test@localhost/db",
+        ))
     with pytest.raises(PersistenceConfigurationError, match="SUPABASE_SECRET_KEY"):
         build_repository(Settings(
+            _env_file=None,
             demo_mode=False,
             supabase_db_url="postgresql://test:test@localhost/db",
             supabase_url="https://project.supabase.co",
         ))
+
+
+def test_repository_factory_accepts_current_supabase_secret_key_format():
+    repository = build_repository(Settings(
+        _env_file=None,
+        demo_mode=False,
+        supabase_db_url="postgresql://test:test@localhost/db",
+        supabase_url="https://project.supabase.co",
+        supabase_secret_key="_".join(("sb", "secret", "test-only-not-a-real-credential")),
+    ))
+    try:
+        assert isinstance(repository, PostgresRepository)
+        assert isinstance(repository.storage, SupabaseDocumentStorage)
+    finally:
+        repository.engine.dispose()
 
 
 class FakeSupabaseBucket:
@@ -370,7 +432,8 @@ def test_fastapi_persistent_create_read_and_audit_across_repository_restart(tmp_
     assert cross_shipment_access.status_code == 404
     events = client.get(f"/api/v1/shipments/{shipment_id}/audit-events")
     assert events.status_code == 200
-    assert events.json()["items"][0]["event_type"] == "shipment_created"
+    event_types = {item["event_type"] for item in events.json()["items"]}
+    assert {"shipment_created", "document_added"} <= event_types
 
 
 def test_fastapi_returns_storage_failure_without_persisting_document(tmp_path, monkeypatch):

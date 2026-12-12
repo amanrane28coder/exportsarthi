@@ -8,6 +8,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.config import get_settings
+from app.document_formats import (
+    UNSUPPORTED_EXTRACTION_WARNINGS,
+    UNSUPPORTED_UPLOAD_MESSAGE,
+    UPLOAD_MIME_EXTENSIONS,
+)
 from app.domain.legacy_gate import evaluate_legacy_gate
 from app.domain.feasibility import InvalidDependencyGraph, plan_feasibility
 from app.domain.impact_graph import ImpactGraphError, build_impact_graph, trace_impacts
@@ -40,7 +45,7 @@ from app.domain.vachan import verify_quotation
 settings = get_settings()
 repository = build_repository(settings)
 
-app = FastAPI(title="ExportSarthi API", version="0.1.9")
+app = FastAPI(title="ExportSarthi API", version="0.1.10")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[origin.strip() for origin in settings.cors_origins.split(",")],
@@ -233,7 +238,7 @@ def health():
     return {
         "status": "degraded" if "unavailable" in {database, storage} else "ok",
         "service": "exportsarthi-fastapi",
-        "version": "0.1.9",
+        "version": "0.1.10",
         "database": database,
         "storage": storage,
     }
@@ -442,14 +447,14 @@ async def upload_document(
     shipment = repository.get_shipment(shipment_id)
     if not shipment:
         raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Shipment was not found"})
-    allowed_types = {
-        "text/plain": ".txt",
-        "text/csv": ".csv",
-        "message/rfc822": ".eml",
-        "application/pdf": ".pdf",
-    }
-    if file.content_type not in allowed_types:
-        raise HTTPException(status_code=415, detail={"error": "unsupported_document", "message": "Unsupported file type"})
+    if file.content_type not in UPLOAD_MIME_EXTENSIONS:
+        raise HTTPException(
+            status_code=415,
+            detail={
+                "error": "unsupported_document",
+                "message": UNSUPPORTED_UPLOAD_MESSAGE,
+            },
+        )
     max_upload_bytes = settings.max_upload_mb * 1024 * 1024
     content = await file.read(max_upload_bytes + 1)
     if len(content) > max_upload_bytes:
@@ -498,13 +503,14 @@ async def extract_document(shipment_id: UUID, document_id: UUID):
     content = read_document_content(document_id)
     if content is None:
         raise HTTPException(status_code=422, detail={"error": "source_unavailable", "message": "Original document bytes are unavailable"})
-    if document.mime_type == "application/pdf":
+    unsupported_warning = UNSUPPORTED_EXTRACTION_WARNINGS.get(document.mime_type or "")
+    if unsupported_warning:
         return {
             "document_id": str(document_id),
-            "status": "needs_review",
+            "status": "unsupported_format",
             "facts": [],
             "candidate_obligations": [],
-            "warnings": ["PDF text/layout extraction is not configured; no facts were inferred."],
+            "warnings": [unsupported_warning],
         }
     try:
         original_text = content.decode("utf-8-sig")
@@ -722,10 +728,16 @@ def review_obligation_fulfilment(
     )
     if not evidence_document:
         raise HTTPException(status_code=404, detail={"error": "evidence_document_not_found", "message": "Evidence document was not found for this shipment"})
-    if evidence_document.mime_type == "application/pdf":
+    unsupported_warning = UNSUPPORTED_EXTRACTION_WARNINGS.get(
+        evidence_document.mime_type or ""
+    )
+    if unsupported_warning:
         raise HTTPException(
             status_code=422,
-            detail={"error": "evidence_extraction_unavailable", "message": "PDF text/layout extraction is not configured"},
+            detail={
+                "error": "evidence_extraction_unavailable",
+                "message": unsupported_warning,
+            },
         )
     content = read_document_content(evidence_document.id)
     if content is None:

@@ -41,6 +41,7 @@ from app.models import (
     SourceReference,
     StatutoryRule,
 )
+from app.document_formats import UPLOAD_MIME_EXTENSIONS
 from app.repository import InMemoryRepository
 from app.storage import DocumentStorageError, ObjectStorage, SupabaseDocumentStorage
 
@@ -376,12 +377,7 @@ class PostgresRepository:
         document: Document,
         content: bytes,
     ) -> Document:
-        extension = {
-            "text/plain": ".txt",
-            "text/csv": ".csv",
-            "message/rfc822": ".eml",
-            "application/pdf": ".pdf",
-        }.get(document.mime_type)
+        extension = UPLOAD_MIME_EXTENSIONS.get(document.mime_type or "")
         if extension is None:
             raise ValueError("Unsupported document MIME type")
         object_key = str(PurePosixPath(

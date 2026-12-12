@@ -14,6 +14,8 @@ def test_health():
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
     assert response.json()["database"] == "not_configured"
+    assert response.json()["version"] == "0.1.10"
+    assert response.json()["storage"] == "not_configured"
 
 
 def test_create_and_evaluate_shipment():
@@ -264,6 +266,119 @@ def test_upload_extract_and_decide_obligation():
     )
     assert decision.status_code == 200
     assert decision.json()["confirmation_status"] == "confirmed"
+
+
+def test_pdf_and_spreadsheet_uploads_are_retained_without_claiming_extraction():
+    formats = [
+        ("order.pdf", "application/pdf", b"%PDF-1.7 synthetic"),
+        (
+            "order.csv",
+            "text/csv",
+            b"requirement\nPackaging must use export-grade cartons.\n",
+        ),
+        ("order.xls", "application/vnd.ms-excel", b"synthetic legacy workbook"),
+        (
+            "order.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            b"PK\x03\x04synthetic workbook",
+        ),
+    ]
+
+    for filename, mime_type, content in formats:
+        created = client.post("/api/v1/shipments", json={
+            "buyer_name": "Format Review Buyer",
+            "product_description": "garments",
+            "destination_country": "UAE",
+        })
+        shipment_id = created.json()["id"]
+        uploaded = client.post(
+            f"/api/v1/shipments/{shipment_id}/documents",
+            data={"document_type": "purchase_order"},
+            files={"file": (filename, content, mime_type)},
+        )
+        assert uploaded.status_code == 201
+
+        extracted = client.post(
+            f"/api/v1/shipments/{shipment_id}/documents/{uploaded.json()['id']}/extract"
+        )
+        assert extracted.status_code == 200
+        assert extracted.json()["status"] == "unsupported_format"
+        assert extracted.json()["facts"] == []
+        assert extracted.json()["candidate_obligations"] == []
+        assert "no facts were inferred" in extracted.json()["warnings"][0]
+        assert client.get(
+            f"/api/v1/shipments/{shipment_id}/obligations"
+        ).json()["items"] == []
+
+
+def test_upload_rejects_unknown_file_types_with_supported_format_guidance():
+    created = client.post("/api/v1/shipments", json={
+        "buyer_name": "Unsupported Format Buyer",
+        "product_description": "garments",
+        "destination_country": "UAE",
+    })
+    response = client.post(
+        f"/api/v1/shipments/{created.json()['id']}/documents",
+        data={"document_type": "purchase_order"},
+        files={"file": ("unsupported.pptx", b"not supported", "application/vnd.ms-powerpoint")},
+    )
+
+    assert response.status_code == 415
+    assert response.json()["detail"]["error"] == "unsupported_document"
+    assert "TXT, CSV, EML, PDF, XLS, and XLSX" in response.json()["detail"]["message"]
+
+
+def test_unsupported_documents_cannot_be_used_as_fulfilment_evidence():
+    created = client.post("/api/v1/shipments", json={
+        "buyer_name": "Evidence Format Buyer",
+        "product_description": "garments",
+        "destination_country": "UAE",
+    })
+    shipment_id = created.json()["id"]
+    source_upload = client.post(
+        f"/api/v1/shipments/{shipment_id}/documents",
+        data={"document_type": "purchase_order"},
+        files={
+            "file": (
+                "order.txt",
+                b"Quantity: 5,200 pieces in one lot.",
+                "text/plain",
+            )
+        },
+    )
+    obligation = client.post(
+        f"/api/v1/shipments/{shipment_id}/documents/{source_upload.json()['id']}/extract"
+    ).json()["candidate_obligations"][0]
+    client.patch(
+        f"/api/v1/shipments/{shipment_id}/obligations/{obligation['id']}/decision",
+        json={"decision": "confirm"},
+    )
+
+    evidence_formats = [
+        ("evidence.pdf", "application/pdf", b"%PDF-1.7 synthetic"),
+        ("evidence.csv", "text/csv", b"evidence\nverified\n"),
+        (
+            "evidence.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            b"PK\x03\x04synthetic workbook",
+        ),
+    ]
+    for filename, mime_type, content in evidence_formats:
+        uploaded = client.post(
+            f"/api/v1/shipments/{shipment_id}/documents",
+            data={"document_type": "invoice"},
+            files={"file": (filename, content, mime_type)},
+        )
+        response = client.post(
+            f"/api/v1/shipments/{shipment_id}/obligations/{obligation['id']}/fulfilment-review",
+            json={
+                "status": "satisfied",
+                "evidence_document_id": uploaded.json()["id"],
+                "quoted_text": "verified",
+            },
+        )
+        assert response.status_code == 422
+        assert response.json()["detail"]["error"] == "evidence_extraction_unavailable"
 
 
 def test_confirmed_amendment_supersedes_only_unambiguous_prior():

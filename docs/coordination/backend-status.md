@@ -1,5 +1,7 @@
 # Backend Agent Status
 
+Last updated: 2026-12-12.
+
 Status at stack/coordination reset: **the previous Node/Fastify experiment is not the active target implementation**.
 
 - Role: Backend and Intelligence Principal Engineer.
@@ -11,7 +13,7 @@ Status at stack/coordination reset: **the previous Node/Fastify experiment is no
 A prior Copilot report describes Node/Fastify + SQLite work on main in commits b1cb7a3, 0877100 and d083b76. Subsequent commits restored main to an earlier state. The inspected Working-branch tree does not contain that Node backend or API contract. Do not build on it as the production backend. Reuse domain ideas only after inspection and deliberate implementation in Python.
 
 ## Current phase
-PHASE 9 — Persistent PostgreSQL repository and private document Storage adapter.
+PHASE 10 — Post-merge contract reconciliation and safe document-format handling.
 
 ## Required migration approach
 1. Inspect original index.html rules and README.
@@ -42,6 +44,25 @@ Persistence continuation:
 - Added restart, Storage metadata/access, rollback, missing-credential, demo
   mode and API upload/error tests. SQLite is test-only; no SQLite production
   path was introduced.
+
+Post-merge continuation from `481c0a8`:
+- Verified the merged backend, OpenAPI 0.1.9, and current frontend API client.
+- Fixed tests to ignore developer dotenv files so local secrets/configuration
+  cannot change automated test behavior.
+- Updated Supabase Python SDK to 2.34.1 and Pydantic to 2.11.7; the latter is
+  required by the SDK's PostgREST dependency. Added a no-network client
+  construction test using a dummy modern-format secret key.
+- Added explicit original-file upload handling for TXT, CSV, EML, PDF, XLS and
+  XLSX. PDF and spreadsheet extraction now returns `unsupported_format` with
+  an explicit warning and no inferred facts; unsupported formats cannot be
+  used as fulfilment evidence. No PDF/OCR/spreadsheet parser is claimed.
+- Added `python -m app.supabase_smoke_test` for live-only database transaction
+  and private Storage round-trip checks. It uses synthetic data, rolls back
+  database changes and deletes the temporary Storage object.
+- Added no statutory or incentive seed data; all such data remains source-
+  verified before it can enter the rule catalogue.
+- The requested `docs/coordination/POST_MERGE_EXECUTION_PLAN.md` was not
+  present in the fetched merged tree; proceeded using the task priorities.
 
 Completed in this phase:
 - FastAPI/Pydantic application scaffold.
@@ -147,27 +168,28 @@ Completed in this phase:
 |---|---|---|---|
 | fastapi | 0.115.12 | API framework | MIT |
 | uvicorn | 0.34.2 | ASGI server | BSD-3-Clause |
-| pydantic | 2.11.5 | Canonical models and validation | MIT |
+| pydantic | 2.11.7 | Canonical models and validation | MIT |
 | pydantic-settings | 2.9.1 | Environment settings | MIT |
 | python-multipart | 0.0.20 | Multipart document upload | Apache-2.0 |
 | sqlalchemy | 2.0.41 | Direct PostgreSQL adapter | MIT |
 | psycopg[binary] | 3.2.9 | PostgreSQL driver | LGPL-3.0 |
-| supabase | 2.15.1 | Future server-side Storage/API SDK | MIT |
+| supabase | 2.34.1 | Server-side private Storage SDK; accepts current key format | MIT |
 | pytest | 8.3.5 | Python tests | MIT |
 | httpx | 0.28.1 | FastAPI test client transport | BSD-3-Clause | — |
 
 ## Tests
 Executed on Python 3.12.9:
 - `backend/.venv/Scripts/python.exe -m pytest backend/tests -q`
-- Result: 45 passed, including persistent repository and Storage adapter tests.
+- Result: 51 passed, including persistence, format-handling, dotenv isolation,
+  and smoke-test rollback coverage.
 - `npx --yes @apidevtools/swagger-cli validate docs/contracts/openapi.yaml`
-- Result: valid OpenAPI 3.1 document at version 0.1.9.
-- Verified pulled frontend commits `ada38e9` and `cf26b20`:
-  `npm test -- --run` (1 passed), `npm run build`, and `npm run lint` passed.
+- Result: valid OpenAPI 3.1 document at version 0.1.10.
+- Current frontend API client and workspace files verified:
+  `npm test -- --run` (5 passed), `npm run build`, and `npm run lint` passed.
 
 ## API/schema
 Backend owns docs/contracts/openapi.yaml.
-Contract version: 0.1.9.
+Contract version: 0.1.10.
 Current capability: health, canonical shipment CRUD/list/workspace,
 deterministic evaluation, document upload metadata, Vachan candidate creation
 from supported text uploads, exact source spans, and human confirm/reject.
@@ -176,15 +198,24 @@ resolution and reevaluation are also implemented. Feasibility scheduling
 supports explicit user planning inputs. Tithi date replay and source tracking
 are implemented, but no real rule data is verified/seeded. Explicit buyer
 penalty calculation and unpriced risk are implemented. The graph now connects
-the current in-memory canonical domain records and supports bounded impact
+the canonical domain records and supports bounded impact
 tracing. The evaluation aggregates confirmed obligations, feasibility, dated
 Tithi and exposure outcomes. Automated evidence semantics, authenticated
 reviewer identity, verified incentive data, live remote persistence and frontend
 integration remain outstanding. The
 human review API verifies evidence quotations/spans but does not infer whether
 the evidence semantically satisfies an obligation. Persistent storage has only
-been verified with local SQLite-backed adapter tests and fake Storage; live
-Supabase connectivity and deployment remain unverified.
+been verified with local SQLite-backed adapter tests and fake Storage; the
+live-only smoke-test script has not been run against Supabase.
+
+## Frontend/API reconciliation
+The frontend is contract-shaped and its tests/build/lint pass. No blocking
+request/response mismatch was found. The frontend `HealthResponse` omits the
+optional `storage` health field, and `frontend-status.md` still reports 0.1.8.
+The upload UI calls `uploadDocument` but does not call the existing
+`extractDocument` client method, so uploaded text is not currently sent through
+Vachan from the UI. The frontend agent should align its status/type to 0.1.10,
+invoke extraction after upload, and display `unsupported_format` warnings.
 
 ## Supabase configuration and production gate
 The selected access path is direct PostgreSQL through SQLAlchemy using
@@ -202,6 +233,7 @@ multi-user/production use.
 
 ## Latest commit
 Persistence adapter implementation: `3de755c`.
+Post-merge baseline verified: `481c0a8`; continuation changes are pending commit.
 Documentation reset commit: `7a6f1af`.
 Implementation commit/push: `2f362c1`, `348b11a` pushed to `Working-branch`.
 Vachan slice commit/push: `eba2e1a`.
@@ -217,9 +249,11 @@ Fulfilment evidence review slice commit: `6df4c98`.
 Update HUMAN_ACTIONS.md when Supabase project creation, credentials, CLI login, migrations, hosting, AI provider key or sponsor access is needed.
 
 ## Blockers
-- No Supabase project credentials have been provided.
 - Live PostgreSQL/Storage and migrations have not been tested against a
   human-owned Supabase project.
+- Rotate the Supabase credentials shared in conversation before any live
+  smoke test; no credentials have been used by this work.
+- The post-merge execution plan document is absent from the fetched branch.
 - User authentication, shipment authorization and tenant isolation are not
   implemented; do not expose this API as a production multi-user service.
 - No AI provider has been selected; deterministic mode must work without one.
@@ -227,10 +261,10 @@ Update HUMAN_ACTIONS.md when Supabase project creation, credentials, CLI login, 
 - Live PostgreSQL and private Supabase Storage cannot be claimed until the human project/CLI actions in `HUMAN_ACTIONS.md` are completed.
 
 ## Next action
-Next backend phase: after the human creates/configures Supabase, apply both
-migrations and run live synthetic upload/read/restart checks. Coordinate the
-frontend handoff to contract 0.1.9; frontend status should acknowledge the
-updated health and document-upload persistence behavior.
+Next backend phase: coordinate frontend upload-to-extraction handling against
+contract 0.1.10, then run `python -m app.supabase_smoke_test` from `backend/`
+after a human rotates credentials, configures the private bucket and applies
+both migrations. Do not claim live connectivity until it passes.
 
 ACKNOWLEDGED: frontend React/Vite foundation commits `ada38e9` and `cf26b20`; local tests, build and lint passed.
 
@@ -265,3 +299,11 @@ Remaining human step (Aman): copy the Session pooler `SUPABASE_DB_URL`
 (Settings > API Keys) into local `backend/.env` (gitignored), set
 `DEMO_MODE=false`, restart the backend, and verify health plus
 synthetic upload/read/restart persistence. Keys never go in the repo or chat.
+
+HANDOFF: READY
+Commit SHA: pending tested post-merge continuation commit.
+Feature completed: Supabase SDK compatibility, hermetic test configuration, explicit PDF/CSV/XLS/XLSX no-extraction behavior, and rollback-safe live smoke-test command.
+Files changed: `backend/app/main.py`, `backend/app/document_formats.py`, `backend/app/persistence.py`, `backend/app/supabase_smoke_test.py`, `backend/tests/test_api.py`, `backend/tests/test_persistence.py`, `backend/pyproject.toml`, `backend/.env.example`, `docs/contracts/openapi.yaml`, this status file.
+Tests: backend 51 passed; OpenAPI 0.1.10 valid; frontend 5 passed, build and lint passed.
+API contract version: 0.1.10.
+Next action required from other agent: update health typing/status to 0.1.10, call `extractDocument` after successful upload, and render extraction warnings/status. Do not attempt live Supabase until human rotates credentials, applies migrations and confirms private bucket setup.
