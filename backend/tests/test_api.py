@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from fastapi.testclient import TestClient
 
@@ -34,6 +34,93 @@ def test_create_and_evaluate_shipment():
     evaluated = client.post(f"/api/v1/shipments/{shipment['id']}/evaluate")
     assert evaluated.status_code == 200
     assert evaluated.json()["verdict"] == "not_ready"
+
+
+def test_evaluation_aggregates_confirmed_obligations_feasibility_and_tithi():
+    created = client.post("/api/v1/shipments", json={
+        "buyer_name": "Integrated Buyer",
+        "product_description": "garments",
+        "destination_country": "UAE",
+        "hs_code": "610910",
+        "quantity": "10",
+        "quantity_unit": "pieces",
+        "has_iec": True,
+        "has_ad_code": True,
+        "has_gst_lut": True,
+        "has_rcmc": True,
+    })
+    shipment_id = created.json()["id"]
+    uploaded = client.post(
+        f"/api/v1/shipments/{shipment_id}/documents",
+        data={"document_type": "purchase_order"},
+        files={"file": ("po.txt", b"Packaging must use export-grade cartons.", "text/plain")},
+    )
+    document_id = uploaded.json()["id"]
+    obligation = client.post(
+        f"/api/v1/shipments/{shipment_id}/documents/{document_id}/extract"
+    ).json()["candidate_obligations"][0]
+    client.patch(
+        f"/api/v1/shipments/{shipment_id}/obligations/{obligation['id']}/decision",
+        json={"decision": "confirm"},
+    )
+    client.put(f"/api/v1/shipments/{shipment_id}/feasibility", json={
+        "planning_date": "2026-01-01",
+        "deadline": "2026-01-02",
+        "tasks": [
+            {"id": "packing", "name": "Packing", "duration_days": 5, "provenance": "USER_INPUT"},
+        ],
+    })
+
+    evaluation = client.post(
+        f"/api/v1/shipments/{shipment_id}/evaluate",
+        json={"evaluation_date": "2026-02-01", "event_type": "shipment"},
+    ).json()
+
+    codes = {item["code"] for item in evaluation["unverifiable_items"]}
+    blocker_codes = {item["code"] for item in evaluation["blockers"]}
+    assert "CONFIRMED_OBLIGATION_UNVERIFIABLE" in codes
+    assert "FEASIBILITY_INFEASIBLE" in blocker_codes
+    assert evaluation["evaluation_date"] == "2026-02-01"
+    assert evaluation["event_type"] == "shipment"
+    assert evaluation["verdict"] == "not_ready"
+
+
+def test_tithi_date_is_required_when_rules_exist():
+    repository.add_statutory_rule(StatutoryRule(
+        id="integration-date-required",
+        rule_name="Integration test statutory evidence",
+        jurisdiction="TEST",
+        hs_code_scope=["6109"],
+        destination_scope=["UAE"],
+        effective_from=date(2026, 1, 1),
+        source_url="https://example.invalid/integration-rule",
+        notification_reference="SYNTHETIC-INTEGRATION-ONLY",
+        verified_on=date(2026, 1, 1),
+        requirement="Synthetic evidence requirement",
+    ))
+    created = client.post("/api/v1/shipments", json={
+        "buyer_name": "Dated Buyer",
+        "product_description": "garments",
+        "destination_country": "UAE",
+        "hs_code": "610910",
+        "quantity": "10",
+        "has_iec": True,
+        "has_ad_code": True,
+        "has_gst_lut": True,
+        "has_rcmc": True,
+    })
+    shipment_id = created.json()["id"]
+
+    undated = client.post(f"/api/v1/shipments/{shipment_id}/evaluate").json()
+    assert any(item["code"] == "TITHI_EVENT_DATE_REQUIRED" for item in undated["unverifiable_items"])
+
+    dated = client.post(
+        f"/api/v1/shipments/{shipment_id}/evaluate",
+        json={"evaluation_date": "2026-02-01"},
+    ).json()
+    assert dated["evaluation_date"] == "2026-02-01"
+    assert any(item["code"] == "TITHI_EVIDENCE_UNVERIFIED" for item in dated["unverifiable_items"])
+    assert not any(item["code"] == "TITHI_EVENT_DATE_REQUIRED" for item in dated["unverifiable_items"])
 
 
 def test_upload_extract_and_decide_obligation():
@@ -233,7 +320,12 @@ def test_tithi_replay_uses_effective_date_and_retains_source_reference():
     result = response.json()
     assert result["changes"][0]["change"] == "newly_applicable"
     assert result["evaluation_after"]["verdict"] == "needs_review"
-    assert result["evaluation_after"]["unverifiable_items"][0]["basis"].startswith("SYNTHETIC-TEST-ONLY")
+    tithi_finding = next(
+        item for item in result["evaluation_after"]["unverifiable_items"]
+        if item["code"] == "TITHI_EVIDENCE_UNVERIFIED"
+        and "Synthetic test-only rule" in item["message"]
+    )
+    assert tithi_finding["basis"].startswith("SYNTHETIC-TEST-ONLY")
 
 
 def test_money_at_risk_prices_only_confirmed_source_clause():

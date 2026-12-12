@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -11,13 +11,14 @@ from app.domain.legacy_gate import evaluate_legacy_gate
 from app.domain.feasibility import InvalidDependencyGraph, plan_feasibility
 from app.domain.impact_graph import ImpactGraphError, build_impact_graph, trace_impacts
 from app.domain.money import calculate_daily_penalty, parse_penalty_clause
-from app.domain.tithi import evaluate_at_event_date, replay_rules
+from app.domain.tithi import replay_rules, tithi_findings
 from app.domain.vachan import propose_obligations
 from app.models import (
     Amendment,
     AmendmentDecision,
     Document,
     Evaluation,
+    EvaluationRequest,
     FinancialExposure,
     Finding,
     FeasibilityPlanInput,
@@ -35,7 +36,7 @@ from app.domain.vachan import verify_quotation
 settings = get_settings()
 repository = InMemoryRepository()
 
-app = FastAPI(title="ExportSarthi API", version="0.1.6")
+app = FastAPI(title="ExportSarthi API", version="0.1.7")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[origin.strip() for origin in settings.cors_origins.split(",")],
@@ -45,9 +46,104 @@ app.add_middleware(
 )
 
 
-def evaluate_with_exposures(shipment: Shipment) -> Evaluation:
+def evaluate_with_exposures(
+    shipment: Shipment,
+    evaluation_date: date | None = None,
+    event_type: str | None = None,
+) -> Evaluation:
     evaluation = evaluate_legacy_gate(shipment)
     exposures = repository.list_exposures(shipment.id)
+    findings = {
+        "blockers": [],
+        "warnings": [],
+        "unverifiable_items": [],
+    }
+
+    for obligation in repository.list_obligations(shipment.id):
+        if obligation.confirmation_status != "confirmed":
+            continue
+        if obligation.applies_if and obligation.applies_if != {"context": "buyer_requirement"}:
+            findings["unverifiable_items"].append(Finding(
+                code="OBLIGATION_APPLICABILITY_UNVERIFIABLE",
+                message=f"Applicability of confirmed obligation requires review: {obligation.requirement}",
+                severity="unverifiable",
+                basis=f"Source document {obligation.source.document_id}; applicability predicate is unresolved",
+            ))
+            continue
+        if obligation.fulfilment_status == "satisfied":
+            continue
+        source_span = (
+            f"characters {obligation.source.start_character}-{obligation.source.end_character}"
+            if obligation.source.start_character is not None and obligation.source.end_character is not None
+            else "source span unavailable"
+        )
+        if obligation.fulfilment_status == "unsatisfied":
+            severity = obligation.severity.lower()
+            target = "blockers" if severity == "block" else "warnings"
+            findings[target].append(Finding(
+                code="CONFIRMED_OBLIGATION_UNSATISFIED",
+                message=f"Confirmed buyer obligation is not satisfied: {obligation.requirement}",
+                severity="block" if target == "blockers" else "warning",
+                basis=f"Source document {obligation.source.document_id}, {source_span}",
+            ))
+        else:
+            findings["unverifiable_items"].append(Finding(
+                code="CONFIRMED_OBLIGATION_UNVERIFIABLE",
+                message=f"Fulfilment of confirmed buyer obligation requires evidence review: {obligation.requirement}",
+                severity="unverifiable",
+                basis=f"Source document {obligation.source.document_id}, {source_span}",
+            ))
+
+    feasibility = repository.get_feasibility(shipment.id)
+    if feasibility is None:
+        findings["unverifiable_items"].append(Finding(
+            code="FEASIBILITY_NOT_CONFIGURED",
+            message="Physical fulfilment feasibility has not been configured.",
+            severity="unverifiable",
+            basis="No user-provided schedule durations and dependencies are available",
+        ))
+    elif feasibility.get("status") == "infeasible":
+        findings["blockers"].append(Finding(
+            code="FEASIBILITY_INFEASIBLE",
+            message="The configured physical fulfilment plan cannot meet its deadline.",
+            severity="block",
+            basis="Backward schedule contains one or more negative-slack milestones",
+        ))
+    elif feasibility.get("status") == "at_risk":
+        findings["warnings"].append(Finding(
+            code="FEASIBILITY_AT_RISK",
+            message="The configured physical fulfilment plan depends on typical-duration assumptions.",
+            severity="warning",
+            basis="At least one task duration is labelled TYPICAL",
+        ))
+    elif feasibility.get("status") == "unverifiable":
+        findings["unverifiable_items"].append(Finding(
+            code="FEASIBILITY_UNVERIFIABLE",
+            message="Physical fulfilment feasibility cannot be verified from the configured schedule.",
+            severity="unverifiable",
+            basis="One or more task durations are missing or unverifiable",
+        ))
+
+    rules = repository.list_statutory_rules()
+    if evaluation_date is None:
+        for rule in rules:
+            findings["unverifiable_items"].append(Finding(
+                code="TITHI_EVENT_DATE_REQUIRED",
+                message=f"An explicit legally relevant event date is required to evaluate rule {rule.rule_name}.",
+                severity="unverifiable",
+                basis=f"{rule.notification_reference} · {rule.source_url}",
+            ))
+    else:
+        tithi_items, _ = tithi_findings(rules, shipment, evaluation_date)
+        findings["unverifiable_items"].extend(tithi_items)
+
+    evaluation = evaluation.model_copy(update={
+        "blockers": [*evaluation.blockers, *findings["blockers"]],
+        "warnings": [*evaluation.warnings, *findings["warnings"]],
+        "unverifiable_items": [*evaluation.unverifiable_items, *findings["unverifiable_items"]],
+        "evaluation_date": evaluation_date,
+        "event_type": event_type,
+    })
     totals: dict[str, Decimal] = {}
     unpriced = 0
     for exposure in exposures:
@@ -75,7 +171,7 @@ def evaluate_with_exposures(shipment: Shipment) -> Evaluation:
                 ),
             ],
         })
-    return evaluation.model_copy(update={
+    evaluation = evaluation.model_copy(update={
         "exposure_summary": {
             "totals_by_currency": {
                 currency: (
@@ -88,6 +184,13 @@ def evaluate_with_exposures(shipment: Shipment) -> Evaluation:
             "unpriced_risk_count": unpriced,
         },
     })
+    verdict = (
+        "not_ready" if evaluation.blockers
+        else "needs_review" if evaluation.unverifiable_items
+        else "ready_with_warnings" if evaluation.warnings
+        else "ready_to_file"
+    )
+    return evaluation.model_copy(update={"verdict": verdict})
 
 
 def shipment_impact_graph(shipment: Shipment, evaluation: Evaluation | None = None) -> dict:
@@ -111,7 +214,7 @@ def health():
     return {
         "status": "ok",
         "service": "exportsarthi-fastapi",
-        "version": "0.1.6",
+        "version": "0.1.7",
         "database": database,
     }
 
@@ -141,6 +244,7 @@ def update_shipment(shipment_id: UUID, payload: ShipmentPatch):
     shipment = repository.update_shipment(shipment_id, payload.model_dump(exclude_unset=True))
     if not shipment:
         raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Shipment was not found"})
+    repository.add_evaluation(shipment_id, evaluate_with_exposures(shipment))
     return shipment
 
 
@@ -154,20 +258,24 @@ def get_workspace(shipment_id: UUID):
         "shipment": shipment,
         "documents": repository.list_documents(shipment_id),
         "obligations": repository.list_obligations(shipment_id),
-        "amendments": [],
+        "amendments": repository.list_amendments(shipment_id),
         "feasibility": repository.get_feasibility(shipment_id) or {"status": "unverifiable", "milestones": [], "dependencies": [], "critical_path": [], "assumptions": ["No user-provided schedule durations are configured"]},
-        "exposures": [],
+        "exposures": repository.list_exposures(shipment_id),
         "impact_graph": shipment_impact_graph(shipment, evaluation),
         "evaluation": evaluation,
     }
 
 
 @app.post("/api/v1/shipments/{shipment_id}/evaluate")
-def evaluate(shipment_id: UUID, payload: dict | None = None):
+def evaluate(shipment_id: UUID, payload: EvaluationRequest | None = None):
     shipment = repository.get_shipment(shipment_id)
     if not shipment:
         raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Shipment was not found"})
-    evaluation = evaluate_with_exposures(shipment)
+    evaluation = evaluate_with_exposures(
+        shipment,
+        payload.evaluation_date if payload else None,
+        payload.event_type if payload else None,
+    )
     return repository.add_evaluation(shipment_id, evaluation)
 
 
@@ -197,7 +305,9 @@ def set_feasibility(shipment_id: UUID, payload: FeasibilityPlanInput):
             status_code=422,
             detail={"error": "invalid_dependency_graph", "message": str(exc)},
         ) from exc
-    return repository.set_feasibility(shipment_id, result)
+    saved = repository.set_feasibility(shipment_id, result)
+    repository.add_evaluation(shipment_id, evaluate_with_exposures(shipment))
+    return saved
 
 
 @app.post("/api/v1/shipments/{shipment_id}/tithi/replay")
@@ -207,19 +317,15 @@ def replay_tithi(shipment_id: UUID, payload: RuleReplayInput):
         raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Shipment was not found"})
     rules = repository.list_statutory_rules()
     replay = replay_rules(rules, shipment, payload.event_date_from, payload.event_date_to)
-    before_base = evaluate_legacy_gate(shipment)
-    after_base = evaluate_legacy_gate(shipment)
-    replay["evaluation_before"] = evaluate_at_event_date(
-        before_base,
-        rules,
+    replay["evaluation_before"] = evaluate_with_exposures(
         shipment,
         payload.event_date_from,
+        payload.event_type,
     )
-    replay["evaluation_after"] = evaluate_at_event_date(
-        after_base,
-        rules,
+    replay["evaluation_after"] = evaluate_with_exposures(
         shipment,
         payload.event_date_to,
+        payload.event_type,
     )
     replay["event_type"] = payload.event_type
     return replay
@@ -539,4 +645,7 @@ def decide_obligation(shipment_id: UUID, obligation_id: UUID, payload: dict):
     )
     if not obligation:
         raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Obligation was not found"})
+    shipment = repository.get_shipment(shipment_id)
+    if shipment:
+        repository.add_evaluation(shipment_id, evaluate_with_exposures(shipment))
     return obligation

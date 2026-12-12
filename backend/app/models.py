@@ -165,6 +165,12 @@ class RuleReplayInput(BaseModel):
     event_type: str | None = None
 
 
+class EvaluationRequest(BaseModel):
+    evaluation_date: date | None = None
+    event_type: str | None = None
+    reason: str | None = None
+
+
 class PenaltyExposureRequest(BaseModel):
     obligation_id: UUID
     delay_days: int | None = Field(default=None, ge=0)
@@ -199,6 +205,8 @@ class Evaluation(BaseModel):
     id: UUID = Field(default_factory=uuid4)
     shipment_id: UUID
     evaluated_at: datetime
+    evaluation_date: date | None = None
+    event_type: str | None = None
     ruleset_version: str
     verdict: str
     blockers: list[Finding] = Field(default_factory=list)
