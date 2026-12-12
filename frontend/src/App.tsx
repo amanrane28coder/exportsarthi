@@ -6,6 +6,7 @@ import {
   type FeasibilityPlanInput,
   type FulfilmentReviewRequest,
   type ShipmentCreate,
+  type SourceReference,
 } from './api/client'
 import {
   AmendmentPanel,
@@ -26,6 +27,17 @@ const modules = [
   { id: 'exposure', label: 'Exposure' },
   { id: 'impact', label: 'Impact Graph' },
 ]
+
+function formatSourceLocation(source?: SourceReference) {
+  if (!source) return null
+  const parts: string[] = []
+  if (source.page_number !== undefined) parts.push(`Page ${source.page_number}`)
+  if (source.cell_reference) parts.push(`Cell ${source.cell_reference}`)
+  if (source.start_character !== undefined && source.end_character !== undefined) {
+    parts.push(`chars ${source.start_character}-${source.end_character}`)
+  }
+  return parts.length ? parts.join(' · ') : null
+}
 
 function FulfilmentReviewForm({
   onReview,
@@ -495,6 +507,7 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
               <input
                 aria-label="Document file"
                 type="file"
+                accept=".txt,.csv,.eml,.pdf,.docx,.xls,.xlsx"
                 onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)}
                 required
               />
@@ -516,13 +529,19 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
                 {uploadDocument.isPending ? 'Uploading…' : 'Upload document'}
               </button>
             </form>
+            <p className="muted">
+              Supported extraction formats: TXT, CSV, EML, PDF, DOCX, XLSX (legacy .xls is stored without extraction).
+            </p>
             {workspace.data?.documents.length ? (
               <div className="document-list">
                 {workspace.data.documents.map((document) => (
                   <article className="document-row" key={document.id}>
                     <strong>{document.filename}</strong>
                     <span>{document.document_type}</span>
-                    <span>{document.processing_status}</span>
+                    <span>
+                      {document.processing_status}
+                      {document.source_reference_count ? ` · ${document.source_reference_count} source ref(s)` : ''}
+                    </span>
                     <button
                       type="button"
                       className="secondary"
@@ -544,20 +563,67 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
             {extractDocument.data && extractDocument.variables?.shipmentId === selectedShipmentId && (
               <div className="extraction-result" aria-live="polite">
                 <h3>Extraction result · {extractDocument.data.status}</h3>
-                {extractDocument.data.warnings?.map((warning) => <p className="inline-error" key={warning}>{warning}</p>)}
+                {extractDocument.data.warnings?.length ? (
+                  <ul className="extraction-warnings" role="status">
+                    {extractDocument.data.warnings.map((warning) => (
+                      <li className="inline-warning" key={warning}>{warning}</li>
+                    ))}
+                  </ul>
+                ) : null}
                 {extractDocument.data.facts.length ? (
                   <ul>
-                    {extractDocument.data.facts.map((fact) => (
+                    {extractDocument.data.facts.map((fact) => {
+                      const location = formatSourceLocation(fact.source)
+                      return (
+                        <li key={fact.id}>
+                          <strong>{fact.field_name}</strong>: {JSON.stringify(fact.proposed_value ?? fact.normalized_value ?? null)}
+                          {fact.normalized_value !== undefined && fact.normalized_value !== null && fact.normalized_value !== fact.proposed_value
+                            ? ` (normalized: ${JSON.stringify(fact.normalized_value)})`
+                            : ''}
+                          {' · '}{fact.verification_status}
+                          {fact.confidence !== undefined ? ` · ${Math.round(fact.confidence * 100)}%` : ''}
+                          {location ? ` · ${location}` : ''}
+                          {fact.source?.quoted_text ? <blockquote>{fact.source.quoted_text}</blockquote> : null}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                ) : <p className="muted">No structured facts were extracted for this document.</p>}
+                {extractDocument.data.candidate_obligations?.length ? (
+                  <div className="candidate-obligations-summary">
+                    <p>
+                      Proposed <strong>{extractDocument.data.candidate_obligations.length}</strong> Vachan obligation(s) awaiting human confirmation:
+                    </p>
+                    <ul>
+                      {extractDocument.data.candidate_obligations.map((obligation) => (
+                        <li key={obligation.id}>
+                          <strong>{obligation.obligation_type}</strong>: {obligation.requirement}
+                          {formatSourceLocation(obligation.source) ? ` (${formatSourceLocation(obligation.source)})` : ''}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+              </div>
+            )}
+            {workspace.data?.extracted_facts?.length ? (
+              <div className="extraction-result">
+                <h3>Persisted extracted facts ({workspace.data.extracted_facts.length})</h3>
+                <ul>
+                  {workspace.data.extracted_facts.map((fact) => {
+                    const location = formatSourceLocation(fact.source)
+                    return (
                       <li key={fact.id}>
                         <strong>{fact.field_name}</strong>: {JSON.stringify(fact.proposed_value ?? fact.normalized_value ?? null)}
                         {' · '}{fact.verification_status}
+                        {location ? ` · ${location}` : ''}
                         {fact.source?.quoted_text ? <blockquote>{fact.source.quoted_text}</blockquote> : null}
                       </li>
-                    ))}
-                  </ul>
-                ) : <p className="muted">The backend returned no extracted facts for this document.</p>}
+                    )
+                  })}
+                </ul>
               </div>
-            )}
+            ) : null}
           </section>
         )}
 

@@ -75,6 +75,8 @@ class SourceReference(BaseModel):
     end_character: int | None = Field(default=None, ge=0)
     quoted_text: str
     normalized_bbox: list[float] | None = None
+    cell_reference: str | None = None
+    location_label: str | None = None
 
 
 class FulfilmentReview(BaseModel):

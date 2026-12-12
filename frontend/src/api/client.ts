@@ -30,6 +30,27 @@ export type Shipment = ShipmentCreate & {
   updated_at: string
 }
 
+export type SourceReference = {
+  document_id: string
+  page_number?: number
+  start_character?: number
+  end_character?: number
+  quoted_text: string
+  normalized_bbox?: number[]
+  cell_reference?: string
+  location_label?: string
+}
+
+export type ExtractedFact = {
+  id: string
+  field_name: string
+  proposed_value?: unknown
+  normalized_value?: unknown
+  confidence?: number
+  verification_status: string
+  source?: SourceReference
+}
+
 export type Obligation = {
   id: string
   obligation_type: string
@@ -38,10 +59,7 @@ export type Obligation = {
   confirmation_status: 'proposed' | 'confirmed' | 'rejected' | 'superseded' | 'needs_review'
   fulfilment_status: 'satisfied' | 'unsatisfied' | 'unverifiable'
   evidence_required?: string[]
-  source?: {
-    document_id: string
-    quoted_text: string
-  }
+  source?: SourceReference
 }
 
 export type FulfilmentReviewRequest = {
@@ -69,6 +87,7 @@ export type Evaluation = {
 export type ShipmentWorkspace = {
   shipment: Shipment
   documents: Document[]
+  extracted_facts?: ExtractedFact[]
   obligations: Obligation[]
   amendments: Amendment[]
   feasibility?: FeasibilityResult
@@ -145,16 +164,8 @@ export type PenaltyExposureRequest = {
 
 export type ExtractionResult = {
   document_id: string
-  status: string
-  facts: Array<{
-    id: string
-    field_name: string
-    proposed_value?: unknown
-    normalized_value?: unknown
-    confidence?: number
-    verification_status: string
-    source?: Obligation['source']
-  }>
+  status: 'extracted' | 'needs_review' | 'unsupported_format' | 'failed'
+  facts: ExtractedFact[]
   candidate_obligations?: Obligation[]
   warnings?: string[]
 }

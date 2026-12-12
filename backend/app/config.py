@@ -18,6 +18,12 @@ class Settings(BaseSettings):
     ai_provider: str = "none"
     ai_provider_api_key: str = ""
     ai_model: str = ""
+    ai_base_url: str = "https://integrate.api.nvidia.com/v1"
+    ai_document_parse_url: str = "https://ai.api.nvidia.com/v1/retrieval/nvidia/nemotron-3.5-parse/parse"
+    ai_timeout_seconds: float = 45.0
+    ai_max_retries: int = 2
+    ai_max_input_chars: int = 32000
+    ai_max_pdf_pages: int = 20
 
 
 @lru_cache

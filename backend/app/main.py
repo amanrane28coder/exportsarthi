@@ -7,6 +7,7 @@ from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Query
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.ai import AIProviderError, AIProviderTransientError, DocumentAIProvider, build_ai_provider
 from app.config import get_settings
 from app.document_formats import (
     UNSUPPORTED_EXTRACTION_WARNINGS,
@@ -18,7 +19,12 @@ from app.domain.feasibility import InvalidDependencyGraph, plan_feasibility
 from app.domain.impact_graph import ImpactGraphError, build_impact_graph, trace_impacts
 from app.domain.money import calculate_daily_penalty, parse_penalty_clause
 from app.domain.tithi import replay_rules, tithi_findings
-from app.domain.vachan import propose_obligations
+from app.domain.vachan import verify_quotation
+from app.ingestion import (
+    DocumentIngestionError,
+    extract_verified_content,
+    ingest_document_content,
+)
 from app.models import (
     Amendment,
     AmendmentDecision,
@@ -39,13 +45,13 @@ from app.models import (
 )
 from app.persistence import build_repository
 from app.storage import DocumentStorageError
-from app.domain.vachan import verify_quotation
 
 
 settings = get_settings()
 repository = build_repository(settings)
+ai_provider: DocumentAIProvider | None = build_ai_provider(settings)
 
-app = FastAPI(title="ExportSarthi API", version="0.1.10")
+app = FastAPI(title="ExportSarthi API", version="0.1.11")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[origin.strip() for origin in settings.cors_origins.split(",")],
@@ -238,7 +244,7 @@ def health():
     return {
         "status": "degraded" if "unavailable" in {database, storage} else "ok",
         "service": "exportsarthi-fastapi",
-        "version": "0.1.10",
+        "version": "0.1.11",
         "database": database,
         "storage": storage,
     }
@@ -283,6 +289,7 @@ def get_workspace(shipment_id: UUID):
     return {
         "shipment": shipment,
         "documents": repository.list_documents(shipment_id),
+        "extracted_facts": repository.list_extracted_facts(shipment_id),
         "obligations": repository.list_obligations(shipment_id),
         "amendments": repository.list_amendments(shipment_id),
         "feasibility": repository.get_feasibility(shipment_id) or {"status": "unverifiable", "milestones": [], "dependencies": [], "critical_path": [], "assumptions": ["No user-provided schedule durations are configured"]},
@@ -388,13 +395,26 @@ def create_penalty_exposure(shipment_id: UUID, payload: PenaltyExposureRequest):
     if obligation.confirmation_status != "confirmed":
         raise HTTPException(status_code=409, detail={"error": "obligation_not_confirmed", "message": "Only human-confirmed buyer clauses can be priced"})
 
+    source_document = next(
+        (item for item in repository.list_documents(shipment_id) if str(item.id) == obligation.source.document_id),
+        None,
+    )
     content = read_document_content(UUID(obligation.source.document_id))
     if content is None:
         raise HTTPException(status_code=422, detail={"error": "source_unavailable", "message": "Original clause source is unavailable"})
-    try:
-        original_text = content.decode("utf-8-sig")
-    except UnicodeDecodeError as exc:
-        raise HTTPException(status_code=422, detail={"error": "source_unreadable", "message": "Original clause source is not UTF-8 text"}) from exc
+    if source_document is not None:
+        try:
+            ingestion = ingest_document_content(source_document, content, ai_provider=ai_provider, max_pdf_pages=settings.ai_max_pdf_pages)
+        except DocumentIngestionError as exc:
+            raise HTTPException(status_code=422, detail={"error": "source_unreadable", "message": str(exc)}) from exc
+        except AIProviderError as exc:
+            raise HTTPException(status_code=502, detail={"error": "ai_provider_error", "message": str(exc)}) from exc
+        original_text = ingestion.full_text
+    else:
+        try:
+            original_text = content.decode("utf-8-sig")
+        except UnicodeDecodeError as exc:
+            raise HTTPException(status_code=422, detail={"error": "source_unreadable", "message": "Original clause source is not UTF-8 text"}) from exc
     clause = obligation.source.quoted_text
     if not verify_quotation(original_text, clause):
         raise HTTPException(status_code=422, detail={"error": "source_quote_mismatch", "message": "Stored penalty clause does not match the original source"})
@@ -457,6 +477,8 @@ async def upload_document(
         )
     max_upload_bytes = settings.max_upload_mb * 1024 * 1024
     content = await file.read(max_upload_bytes + 1)
+    if len(content) == 0:
+        raise HTTPException(status_code=422, detail={"error": "empty_file", "message": "Uploaded document is empty"})
     if len(content) > max_upload_bytes:
         raise HTTPException(status_code=413, detail={"error": "file_too_large", "message": "File exceeds configured size limit"})
 
@@ -503,8 +525,61 @@ async def extract_document(shipment_id: UUID, document_id: UUID):
     content = read_document_content(document_id)
     if content is None:
         raise HTTPException(status_code=422, detail={"error": "source_unavailable", "message": "Original document bytes are unavailable"})
-    unsupported_warning = UNSUPPORTED_EXTRACTION_WARNINGS.get(document.mime_type or "")
-    if unsupported_warning:
+
+    existing_facts = [
+        fact
+        for fact in repository.list_extracted_facts(shipment_id)
+        if fact.source.document_id == str(document_id)
+    ]
+    existing_obligations = [
+        obligation
+        for obligation in repository.list_obligations(shipment_id)
+        if obligation.source.document_id == str(document_id)
+    ]
+    if existing_facts or existing_obligations or document.processing_status == "extracted":
+        status_value = document.processing_status if document.processing_status in {"extracted", "needs_review"} else "needs_review"
+        return {
+            "document_id": str(document_id),
+            "status": status_value,
+            "facts": existing_facts,
+            "candidate_obligations": existing_obligations,
+            "warnings": (
+                ["Document was already processed; returning persisted proposals without creating duplicates."]
+                if (existing_facts or existing_obligations)
+                else []
+            ),
+        }
+
+    try:
+        ingestion, proposed_facts, proposed_obligations, has_amendment_signal = extract_verified_content(
+            document,
+            content,
+            ai_provider=ai_provider,
+            max_pdf_pages=settings.ai_max_pdf_pages,
+        )
+    except DocumentIngestionError as exc:
+        with repository.transaction():
+            repository.update_document_processing_status(shipment_id, document_id, "failed")
+        raise HTTPException(
+            status_code=422,
+            detail={"error": "extraction_failed", "message": str(exc)},
+        ) from exc
+    except AIProviderTransientError as exc:
+        with repository.transaction():
+            repository.update_document_processing_status(shipment_id, document_id, "failed")
+        raise HTTPException(
+            status_code=503,
+            detail={"error": "ai_provider_unavailable", "message": str(exc)},
+        ) from exc
+    except AIProviderError as exc:
+        with repository.transaction():
+            repository.update_document_processing_status(shipment_id, document_id, "failed")
+        raise HTTPException(
+            status_code=502,
+            detail={"error": "ai_provider_error", "message": str(exc)},
+        ) from exc
+
+    if ingestion.unsupported or (ingestion.scanned_without_parser and not ingestion.segments):
         with repository.transaction():
             updated_document = repository.update_document_processing_status(
                 shipment_id,
@@ -521,33 +596,27 @@ async def extract_document(shipment_id: UUID, document_id: UUID):
             "status": "unsupported_format",
             "facts": [],
             "candidate_obligations": [],
-            "warnings": [unsupported_warning],
+            "warnings": ingestion.warnings,
         }
-    try:
-        original_text = content.decode("utf-8-sig")
-    except UnicodeDecodeError as exc:
-        raise HTTPException(
-            status_code=422,
-            detail={"error": "extraction_failed", "message": "Document is not valid UTF-8 text"},
-        ) from exc
 
     with repository.transaction():
-        existing = [
-            obligation
-            for obligation in repository.list_obligations(shipment_id)
-            if obligation.source.document_id == str(document_id)
+        persisted_facts = [
+            repository.add_extracted_fact(shipment_id, fact)
+            for fact in proposed_facts
         ]
-        if existing:
-            candidate_obligations = existing
-        else:
-            candidate_obligations = [
-                repository.add_obligation(shipment_id, obligation)
-                for obligation in propose_obligations(document_id, original_text)
-            ]
+        candidate_obligations = [
+            repository.add_obligation(shipment_id, obligation)
+            for obligation in proposed_obligations
+        ]
+        next_status = (
+            "needs_review"
+            if (persisted_facts or candidate_obligations or ingestion.warnings)
+            else "extracted"
+        )
         updated_document = repository.update_document_processing_status(
             shipment_id,
             document_id,
-            "needs_review" if candidate_obligations else "extracted",
+            next_status,
         )
         if not updated_document:
             raise HTTPException(
@@ -555,26 +624,40 @@ async def extract_document(shipment_id: UUID, document_id: UUID):
                 detail={"error": "not_found", "message": "Document was not found"},
             )
         if not any(item.source_document_id == document_id for item in repository.list_amendments(shipment_id)):
-            amendment = create_amendment_candidate(shipment_id, document, original_text, candidate_obligations)
+            amendment = create_amendment_candidate(
+                shipment_id,
+                document,
+                ingestion.full_text,
+                candidate_obligations,
+                has_amendment_signal=has_amendment_signal,
+            )
             if amendment:
                 repository.add_amendment(shipment_id, amendment)
     return {
         "document_id": str(document_id),
-        "status": "needs_review" if candidate_obligations else "extracted",
-        "facts": [],
+        "status": next_status,
+        "facts": persisted_facts,
         "candidate_obligations": candidate_obligations,
-        "warnings": [],
+        "warnings": ingestion.warnings,
     }
 
 
-def create_amendment_candidate(shipment_id: UUID, document: Document, original_text: str, candidates: list[Obligation]) -> Amendment | None:
+def create_amendment_candidate(
+    shipment_id: UUID,
+    document: Document,
+    original_text: str,
+    candidates: list[Obligation],
+    *,
+    has_amendment_signal: bool = False,
+) -> Amendment | None:
     import re
 
-    if document.document_type != "buyer_email" or not re.search(
+    has_keyword = bool(re.search(
         r"\b(amendment|revised|revision|supersed(?:e|es|ed)|change(?:d)? to|instead of)\b",
         original_text,
         re.IGNORECASE,
-    ):
+    ))
+    if not has_amendment_signal and (document.document_type != "buyer_email" or not has_keyword):
         return None
 
     active = [
@@ -768,12 +851,31 @@ def review_obligation_fulfilment(
     if content is None:
         raise HTTPException(status_code=422, detail={"error": "source_unavailable", "message": "Original evidence bytes are unavailable"})
     try:
-        original_text = content.decode("utf-8-sig")
-    except UnicodeDecodeError as exc:
+        ingestion = ingest_document_content(
+            evidence_document,
+            content,
+            ai_provider=ai_provider,
+            max_pdf_pages=settings.ai_max_pdf_pages,
+        )
+    except DocumentIngestionError as exc:
         raise HTTPException(
             status_code=422,
-            detail={"error": "evidence_unreadable", "message": "Evidence document is not valid UTF-8 text"},
+            detail={"error": "evidence_unreadable", "message": str(exc)},
         ) from exc
+    except AIProviderError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail={"error": "ai_provider_error", "message": str(exc)},
+        ) from exc
+
+    if ingestion.unsupported or (ingestion.scanned_without_parser and not ingestion.segments):
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": "evidence_extraction_unavailable",
+                "message": ingestion.warnings[0] if ingestion.warnings else "Evidence document cannot be extracted",
+            },
+        )
 
     if (payload.start_character is None) != (payload.end_character is None):
         raise HTTPException(
@@ -783,39 +885,55 @@ def review_obligation_fulfilment(
     if payload.start_character is not None and payload.end_character is not None:
         start = payload.start_character
         end = payload.end_character
-        if end <= start or original_text[start:end] != payload.quoted_text:
+        matched_segment = next(
+            (
+                seg for seg in ingestion.segments
+                if end > start and seg.text[start:end] == payload.quoted_text
+            ),
+            None,
+        )
+        if matched_segment is None:
             raise HTTPException(
                 status_code=422,
                 detail={"error": "evidence_quote_mismatch", "message": "Quoted evidence does not match the original text at the supplied span"},
             )
+        evidence = SourceReference(
+            document_id=str(evidence_document.id),
+            page_number=matched_segment.page_number,
+            start_character=start,
+            end_character=end,
+            quoted_text=payload.quoted_text,
+            location_label=matched_segment.location_label,
+        )
     else:
-        starts = []
-        cursor = 0
-        while True:
-            found = original_text.find(payload.quoted_text, cursor)
-            if found < 0:
-                break
-            starts.append(found)
-            cursor = found + 1
-        if not starts:
+        all_hits: list[tuple] = []
+        for seg in ingestion.segments:
+            cursor = 0
+            while True:
+                found = seg.text.find(payload.quoted_text, cursor)
+                if found < 0:
+                    break
+                all_hits.append((seg, found))
+                cursor = found + 1
+        if not all_hits:
             raise HTTPException(
                 status_code=422,
                 detail={"error": "evidence_quote_mismatch", "message": "Quoted evidence does not match the original document"},
             )
-        if len(starts) > 1:
+        if len(all_hits) > 1:
             raise HTTPException(
                 status_code=409,
                 detail={"error": "evidence_span_ambiguous", "message": "Repeated evidence quotation requires exact character offsets"},
             )
-        start = starts[0]
-        end = start + len(payload.quoted_text)
-
-    evidence = SourceReference(
-        document_id=str(evidence_document.id),
-        start_character=start,
-        end_character=end,
-        quoted_text=payload.quoted_text,
-    )
+        matched_segment, start = all_hits[0]
+        evidence = SourceReference(
+            document_id=str(evidence_document.id),
+            page_number=matched_segment.page_number,
+            start_character=start,
+            end_character=start + len(payload.quoted_text),
+            quoted_text=payload.quoted_text,
+            location_label=matched_segment.location_label,
+        )
     with repository.transaction():
         reviewed = repository.review_obligation_fulfilment(
             shipment_id,

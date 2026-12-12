@@ -851,3 +851,20 @@ td {
     height: 340px;
   }
 }
+
+.extraction-warnings {
+  margin: 8px 0;
+  padding-left: 18px;
+}
+
+.inline-warning {
+  color: #8a5a00;
+  font-size: 13px;
+  margin: 4px 0;
+}
+
+.candidate-obligations-summary {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #ddd8cc;
+}

@@ -174,6 +174,11 @@ Completed in this phase:
 | sqlalchemy | 2.0.41 | Direct PostgreSQL adapter | MIT |
 | psycopg[binary] | 3.2.9 | PostgreSQL driver | LGPL-3.0 |
 | supabase | 2.34.1 | Server-side private Storage SDK; accepts current key format | MIT |
+| pypdf | 5.4.0 | Digital PDF text extraction | BSD-3-Clause |
+| pypdfium2 | 4.30.1 | Scanned PDF page rendering | Apache-2.0 / BSD-3-Clause |
+| pillow | 11.2.1 | PNG encoding for scanned PDF pages | HPND |
+| python-docx | 1.1.2 | DOCX paragraph and table parsing | MIT |
+| openpyxl | 3.1.5 | XLSX worksheet and cell-coordinate parsing | MIT |
 | pytest | 8.3.5 | Python tests | MIT |
 | httpx | 0.28.1 | FastAPI test client transport | BSD-3-Clause | — |
 
@@ -289,7 +294,6 @@ claim live connectivity until it passes.
 ACKNOWLEDGED: frontend React/Vite foundation commits `ada38e9` and `cf26b20`; local tests, build and lint passed.
 
 HANDOFF: READY
-<<<<<<< HEAD
 Commit SHA: `3de755c`.
 Feature completed: SQLAlchemy PostgreSQL repository, private Supabase Storage adapter, multi-record transactions, demo-mode selection and restart/API persistence tests.
 Files changed: `backend/app/main.py`, `backend/app/models.py`, `backend/app/repository.py`, `backend/app/persistence.py`, `backend/app/storage.py`, `backend/tests/test_persistence.py`, `supabase/migrations/002_persistent_module_records.sql`, `docs/contracts/openapi.yaml`, `backend/.env.example`, `HUMAN_ACTIONS.md`, this status file.
@@ -336,3 +340,35 @@ Files changed: `backend/app/main.py`, `backend/app/repository.py`, `backend/app/
 Tests: backend 52 passed; OpenAPI 0.1.10 validated; frontend 10 passed, build and lint passed; local demo browser verified upload/extraction, feasibility, Tithi and exposure workflows.
 API contract version: 0.1.10.
 Next action required from other agent: clarify the extraction-result empty state when `candidate_obligations` are present; no frontend code was changed by backend.
+
+## Phase 1 — NVIDIA-powered Document Intelligence (2026-12-12)
+
+### Completed
+- Added replaceable AI provider interface (`backend/app/ai/base.py`, `backend/app/ai/factory.py`) and hosted NVIDIA inference adapter (`backend/app/ai/nvidia.py`) supporting `AI_PROVIDER=nvidia` and deterministic `AI_PROVIDER=none` fallback.
+- Implemented timeouts, bounded exponential-backoff retries on transient failures (`429`, `500`, `502`, `503`, `504`, network/timeout errors), bounded input chunking (`AI_MAX_INPUT_CHARS`), strict JSON parsing with Pydantic validation (`StructuredExtractionPayload`), and clear error mapping (`502` / `503`).
+- Implemented multi-format ingestion (`backend/app/ingestion.py`):
+  - PDF: digital embedded text per page via `pypdf`; scanned/image-only pages rendered via `pypdfium2` + `pillow` and sent to Nemotron Parse (`AI_DOCUMENT_PARSE_URL`), or flagged with an explicit warning when `AI_PROVIDER=none`.
+  - TXT, CSV (row & cell coordinate spans), EML (headers + multipart body), DOCX (paragraphs & tables), and XLSX (worksheets & `Sheet!Cell` coordinates).
+  - MIME-type and non-empty / max-size upload validation; legacy `.xls` remains explicitly `unsupported_format`.
+- Added deterministic quotation resolution (`resolve_quotation`): ignores LLM character offsets, resolves exact/whitespace-normalized substring spans against extracted page/segment text, and rejects absent or ambiguous quotations with warnings.
+- Preserved `proposed` status on all extracted facts and obligations, idempotent re-extraction without duplicate facts/obligations, and transactional persistence to `documents`, `extracted_facts`, `obligations`, `source_references`, and `audit_events`.
+- Connected frontend extraction UI (`frontend/src/App.tsx`, `frontend/src/api/client.ts`, `frontend/src/index.css`) to display processing status, source reference counts, warnings, extracted facts with page/cell/character citations, persisted workspace facts, and proposed Vachan obligations.
+- Added `backend/tests/conftest.py` so automated tests stay isolated from local `backend/.env` credentials.
+
+### Verification & live-environment findings
+- Backend suite: 59 passed (`pytest -q`).
+- OpenAPI 3.1.0 contract (`0.1.11`): valid (`swagger-cli validate docs/contracts/openapi.yaml`).
+- Frontend: 11 passed (`npm test -- --run`), `npm run build` passed, `npm run lint` passed.
+- Live NVIDIA NIM check (`nvidia/nemotron-3.5-lightning-30b-a3b` on a synthetic PO PDF): extracted 15 facts and 5 proposed obligations, all deterministically resolved to exact page/character spans.
+- Live blockers recorded in `HUMAN_ACTIONS.md` (not yet resolved in local `backend/.env`):
+  1. Configured `AI_MODEL=nvidia/nemotron-3-nano-30b-a3b` returns `410 Gone` (EOL `2026-09-01T09:00:00Z`); update `AI_MODEL` in `backend/.env` to an active model (e.g. `nvidia/nemotron-3.5-lightning-30b-a3b`).
+  2. `https://ai.api.nvidia.com/v1/retrieval/nvidia/nemotron-3.5-parse/parse` returned `422 input rejected by content safety screening` upstream on image payloads.
+  3. Live Supabase Storage check passed (`shipment-documents` private bucket reachable), while live `SUPABASE_DB_URL` in `backend/.env` fails `getaddrinfo` (unencoded `@` in password and direct DB host instead of Session pooler URI).
+
+HANDOFF: READY
+Commit SHA: pending commit/push in this turn (will record exact SHA in final response).
+Feature completed: Phase 1 NVIDIA-powered Document Intelligence, multi-format ingestion (PDF/DOCX/XLSX/CSV/EML/TXT), deterministic quote verification, OpenAPI 0.1.11, and frontend extraction UI integration.
+Files changed: `backend/app/ai/**`, `backend/app/ingestion.py`, `backend/app/domain/vachan.py`, `backend/app/config.py`, `backend/app/document_formats.py`, `backend/app/models.py`, `backend/app/main.py`, `backend/pyproject.toml`, `backend/.env.example`, `backend/tests/**`, `docs/contracts/openapi.yaml`, `frontend/src/**`, `HUMAN_ACTIONS.md`, `docs/coordination/backend-status.md`.
+Tests: backend 59 passed; OpenAPI 0.1.11 valid; frontend 11 passed, build and lint passed.
+API contract version: 0.1.11.
+Next action required: fix `SUPABASE_DB_URL` (Session pooler + URL-encoded password) and update `AI_MODEL` to an active NIM model in ignored `backend/.env`, run `python -m app.supabase_smoke_test`, then run live upload/extract/persistence verification in the UI.

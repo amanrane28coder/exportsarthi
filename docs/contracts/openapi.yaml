@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExportSarthi API
-  version: 0.1.10
+  version: 0.1.11
   description: Shared contract for React/Vite frontend and FastAPI backend. Backend is authoritative for business decisions.
 servers:
   - url: http://localhost:8000/api/v1
@@ -132,7 +132,12 @@ paths:
               schema: {$ref: "#/components/schemas/Document"}
         "413": {description: File too large}
         "415":
-          description: "Unsupported upload MIME type; supported formats are TXT, CSV, EML, PDF, XLS, and XLSX"
+          description: "Unsupported upload MIME type; supported formats are TXT, CSV, EML, PDF, DOCX, XLS, and XLSX"
+        "422":
+          description: Uploaded document is empty or invalid
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
         "503": {description: Private Storage or metadata persistence unavailable}
   /shipments/{shipment_id}/documents/{document_id}/extract:
     parameters:
@@ -146,10 +151,25 @@ paths:
       operationId: extractDocumentFacts
       responses:
         "200":
-          description: Source-grounded proposals; unsupported PDF, CSV, and Excel extraction returns no inferred facts
+          description: Source-grounded AI or deterministic proposals; scanned PDFs without an AI parser and legacy XLS return unsupported_format
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ExtractionResult"}
+        "422":
+          description: Document bytes could not be parsed for extraction
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "502":
+          description: AI provider rejected the request or returned invalid structured JSON
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "503":
+          description: AI provider transiently unavailable
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
   /shipments/{shipment_id}/obligations:
     parameters:
       - $ref: "#/components/parameters/ShipmentId"
@@ -505,6 +525,8 @@ components:
           minItems: 4
           maxItems: 4
           items: {type: number}
+        cell_reference: {type: string}
+        location_label: {type: string}
     Document:
       type: object
       required: [id, document_type, filename, processing_status]
@@ -532,7 +554,7 @@ components:
       required: [document_id, facts, status]
       properties:
         document_id: {type: string}
-        status: {type: string, enum: [extracted, needs_review, unsupported_format]}
+        status: {type: string, enum: [extracted, needs_review, unsupported_format, failed]}
         facts:
           type: array
           items: {$ref: "#/components/schemas/ExtractedFact"}
@@ -779,6 +801,9 @@ components:
         documents:
           type: array
           items: {$ref: "#/components/schemas/Document"}
+        extracted_facts:
+          type: array
+          items: {$ref: "#/components/schemas/ExtractedFact"}
         obligations:
           type: array
           items: {$ref: "#/components/schemas/Obligation"}
