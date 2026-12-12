@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExportSarthi API
-  version: 0.1.0
+  version: 0.1.1
   description: Initial shared contract for React/Vite frontend and FastAPI backend. Backend is authoritative for business decisions.
 servers:
   - url: http://localhost:8000/api/v1
@@ -380,9 +380,9 @@ components:
         port_of_loading: {type: string}
         incoterm: {type: string}
         currency: {type: string}
-        quantity: {type: number}
+        quantity: {type: string, description: Decimal quantity encoded as a string}
         quantity_unit: {type: string}
-        contract_value: {type: number}
+        contract_value: {type: string, description: Decimal amount encoded as a string}
         expected_delivery_date: {type: string, format: date}
         latest_shipment_date: {type: string, format: date}
         payment_terms: {type: string}
@@ -398,9 +398,9 @@ components:
         port_of_loading: {type: string}
         incoterm: {type: string}
         currency: {type: string}
-        quantity: {type: number}
+        quantity: {type: string, description: Decimal quantity encoded as a string}
         quantity_unit: {type: string}
-        contract_value: {type: number}
+        contract_value: {type: string, description: Decimal amount encoded as a string}
         expected_delivery_date: {type: string, format: date}
         latest_shipment_date: {type: string, format: date}
         payment_terms: {type: string}
