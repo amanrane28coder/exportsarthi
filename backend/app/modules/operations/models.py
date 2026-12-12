@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Any, Literal
 from uuid import UUID, uuid4
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 RecordType = Literal["supplier","material","bom","procurement","production","inspection","certificate","packing","transport","vessel","port_milestone","cutoff","shipment"]
 Provenance = Literal["VERIFIED","USER_INPUT","TYPICAL","UNVERIFIABLE"]
@@ -55,6 +55,18 @@ class OperationalEventCreate(BaseModel):
     planning_date: date | None = None
     deadline: date | None = None
 
+    @model_validator(mode="after")
+    def event_values_are_mutable_fields(self):
+        mutable_fields = {
+            "name", "duration_days", "depends_on", "planned_start", "planned_finish",
+            "due_date", "actual_start", "actual_finish", "status", "provenance",
+            "source", "metadata",
+        }
+        unknown = set(self.new_values) - mutable_fields
+        if unknown:
+            raise ValueError(f"Event contains unsupported record field(s): {', '.join(sorted(unknown))}")
+        return self
+
 class OperationalEvent(OperationalEventCreate):
     id: UUID = Field(default_factory=uuid4)
     shipment_id: UUID
@@ -64,3 +76,15 @@ class OperationalEvent(OperationalEventCreate):
     received_at: datetime
     decided_at: datetime | None = None
     impact_report_id: str | None = None
+
+
+def validate_event_proposal(record: OperationalRecord, payload: OperationalEventCreate) -> None:
+    from datetime import timedelta
+
+    data = record.model_dump()
+    data.update(payload.new_values)
+    if payload.shift_days is not None:
+        for field in ("planned_start", "planned_finish"):
+            if field not in payload.new_values and data.get(field):
+                data[field] += timedelta(days=payload.shift_days)
+    OperationalRecord.model_validate(data)

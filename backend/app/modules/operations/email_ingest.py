@@ -157,13 +157,9 @@ def extract_event(content: bytes, filename: str, records: list[OperationalRecord
     new_date, date_evidence = _extract_new_date(body)
     new_values: dict = {}
     if shift is None and new_date is not None:
-        base = record.planned_start or record.planned_finish
-        if base is None:
-            raise OperationsError("NEEDS_REVIEW: revised date found but record has no planned date")
-        shift = (new_date - base).days
         evidence = date_evidence
         new_values = {"planned_start": new_date.isoformat()}
-    if shift is None:
+    if shift is None and not new_values:
         raise OperationsError("NEEDS_REVIEW: no delay duration or revised date found in email")
     if evidence not in re.sub(r"\s+", " ", body):
         raise OperationsError("Evidence quote does not match email body")
@@ -171,7 +167,7 @@ def extract_event(content: bytes, filename: str, records: list[OperationalRecord
     finishes = [r.due_date or r.planned_finish for r in records if r.due_date or r.planned_finish]
     payload = OperationalEventCreate(
         record_external_id=record.external_id,
-        event_type=f"{record.record_type}_delay" if shift > 0 else f"{record.record_type}_update",
+        event_type=f"{record.record_type}_delay" if shift is not None and shift > 0 else f"{record.record_type}_update",
         shift_days=shift, new_values=new_values,
         source=f"email upload {filename or 'message'}"
                + (f" from {parsed['sender']}" if parsed["sender"] else ""),

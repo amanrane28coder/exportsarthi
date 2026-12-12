@@ -1,6 +1,7 @@
 from datetime import date, datetime, timezone
 
 from fastapi.testclient import TestClient
+import pytest
 
 from app.main import app, repository
 from app.models import StatutoryRule
@@ -123,6 +124,30 @@ def test_tithi_date_is_required_when_rules_exist():
     assert dated["evaluation_date"] == "2026-02-01"
     assert any(item["code"] == "TITHI_EVIDENCE_UNVERIFIED" for item in dated["unverifiable_items"])
     assert not any(item["code"] == "TITHI_EVENT_DATE_REQUIRED" for item in dated["unverifiable_items"])
+
+
+def test_empty_tithi_catalogue_abstains_in_evaluation_and_replay(monkeypatch):
+    monkeypatch.setattr(repository, "list_statutory_rules", lambda: [])
+    created = client.post("/api/v1/shipments", json={
+        "buyer_name": "Catalogue test buyer",
+        "product_description": "synthetic fixture",
+        "destination_country": "UAE",
+    })
+    shipment_id = created.json()["id"]
+
+    evaluation = client.post(
+        f"/api/v1/shipments/{shipment_id}/evaluate",
+        json={"evaluation_date": "2026-02-01"},
+    ).json()
+    replay = client.post(
+        f"/api/v1/shipments/{shipment_id}/tithi/replay",
+        json={"event_date_from": "2026-01-01", "event_date_to": "2026-02-01"},
+    ).json()
+
+    assert evaluation["verdict"] != "ready_to_file"
+    assert any(item["code"] == "TITHI_CATALOGUE_UNAVAILABLE" for item in evaluation["unverifiable_items"])
+    assert replay["catalogue_status"] == "unavailable"
+    assert replay["changes"] == []
 
 
 def test_fulfilment_review_requires_exact_source_and_updates_readiness_graph():

@@ -158,9 +158,12 @@ def evaluate_with_exposures(
 
     rules = [
         rule for rule in repository.list_statutory_rules()
-        if rule.review_status == "approved"
+        if rule.review_status != "rejected"
     ]
-    if evaluation_date is None:
+    if not rules:
+        tithi_items, _ = tithi_findings([], shipment, evaluation_date or date.min)
+        findings["unverifiable_items"].extend(tithi_items)
+    elif evaluation_date is None:
         for rule in rules:
             findings["unverifiable_items"].append(Finding(
                 code="TITHI_EVENT_DATE_REQUIRED",
@@ -717,7 +720,10 @@ def replay_tithi(shipment_id: UUID, payload: RuleReplayInput):
     shipment = repository.get_shipment(shipment_id)
     if not shipment:
         raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Shipment was not found"})
-    rules = repository.list_statutory_rules()
+    rules = [
+        rule for rule in repository.list_statutory_rules()
+        if rule.review_status != "rejected"
+    ]
     replay = replay_rules(rules, shipment, payload.event_date_from, payload.event_date_to)
     replay["evaluation_before"] = evaluate_with_exposures(
         shipment,

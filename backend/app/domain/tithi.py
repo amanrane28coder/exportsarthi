@@ -51,6 +51,14 @@ def tithi_findings(
 ) -> tuple[list[Finding], list[dict]]:
     findings: list[Finding] = []
     applicable: list[dict] = []
+    if not rules:
+        findings.append(Finding(
+            code="TITHI_CATALOGUE_UNAVAILABLE",
+            message="Statutory rule applicability cannot be verified because no rule catalogue is available.",
+            severity="unverifiable",
+            basis="No statutory rule records are registered for effective-dated evaluation.",
+        ))
+        return findings, applicable
     for rule in rules:
         status = rule_status_for_shipment(rule, shipment, event_date, rule_versions=rules)
         if status == "not_applicable":
@@ -95,6 +103,14 @@ def replay_rules(
     event_date_from: date,
     event_date_to: date,
 ) -> dict:
+    if not rules:
+        return {
+            "from_date": event_date_from.isoformat(),
+            "to_date": event_date_to.isoformat(),
+            "catalogue_status": "unavailable",
+            "catalogue_message": "No statutory rules are registered; an empty change list is not evidence of no rule changes.",
+            "changes": [],
+        }
     before = {
         rule.id: rule_status_for_shipment(rule, shipment, event_date_from, rule_versions=rules)
         for rule in rules
@@ -165,5 +181,7 @@ def replay_rules(
     return {
         "from_date": event_date_from.isoformat(),
         "to_date": event_date_to.isoformat(),
+        "catalogue_status": "available",
+        "catalogue_message": None,
         "changes": changes,
     }
