@@ -1,0 +1,7 @@
+{
+  // Keep remote-tracking information fresh for both Copilot workspaces.
+  // Auto-fetch does NOT merge/pull commits into the working tree.
+  "git.autofetch": true,
+  "git.autofetchPeriod": 120,
+  "git.confirmSync": true
+}

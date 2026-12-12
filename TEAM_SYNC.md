@@ -102,3 +102,44 @@ Unit/API/integration/E2E/security tests, human actions completed and deployment 
 
 ## Integration blockers
 Record only confirmed blockers. Each needs an owner, required decision and resolution commit.
+
+
+## Continuous collaboration — read this before every handoff
+
+The agents use separate local clones but the same remote branch, `Working-branch`.
+
+VS Code auto-fetch is enabled in `.vscode/settings.json` every 120 seconds. **Auto-fetch only updates remote-tracking references. It does not update local files.** Each agent must explicitly pull/rebase at safe checkpoints.
+
+Refresh at:
+- start of every task/phase;
+- after the other agent marks HANDOFF READY;
+- before editing OpenAPI/shared schemas;
+- before every push;
+- while waiting on another agent's dependency.
+
+Safe refresh:
+```powershell
+git status --short --branch
+git fetch origin
+git log --oneline --left-right HEAD...origin/Working-branch
+```
+
+When the working tree is clean:
+```powershell
+git pull --rebase origin Working-branch
+```
+
+Before pushing:
+```powershell
+git fetch origin
+git rebase origin/Working-branch
+git push origin Working-branch
+```
+
+Never pull over uncommitted edits, force-push or destructive-reset. If push is rejected, fetch/rebase your own commit. Stop on conflicts in the other agent's files or OpenAPI.
+
+### Handoff protocol
+The sender pushes a tested coherent slice, then records `HANDOFF: READY`, SHA, files, tests, API contract version and exact receiver action in its own status log. The receiver pulls that SHA, verifies it, then records `ACKNOWLEDGED` in its own status log. Markdown handoffs are committed updates, not instant messages.
+
+### What "continuous" means
+Work in short tested vertical slices and synchronise at safe boundaries. Do not run a blind auto-pull loop while files are being edited: it can overwrite/conflict with local work. VS Code's periodic auto-fetch is safe; explicit pull/rebase is the integration step.

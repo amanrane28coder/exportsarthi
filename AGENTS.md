@@ -187,3 +187,64 @@ Check HUMAN_ACTIONS.md before requesting a key, project, deployment or external 
 ## Final engineering principle
 
 **AI proposes. Evidence verifies. Deterministic computation decides. Human review resolves ambiguity.**
+
+
+## 15. Continuous same-branch collaboration protocol
+
+Both agents work from separate local clones of the same remote branch: `origin/Working-branch`. Never have both agents edit one local working directory at the same time.
+
+### Remote update visibility
+- Enable VS Code Git auto-fetch. It updates remote-tracking refs only; it does NOT merge changes into the checked-out files.
+- Recommended workspace settings are in `.vscode/settings.json`: `git.autofetch=true`, `git.autofetchPeriod=120`.
+- At every safe checkpoint, explicitly fetch and pull/rebase before reading the other agent's new code. A fetched commit is not yet in the working tree.
+
+### Required refresh cadence
+1. Before starting a new task or phase.
+2. After the other agent announces a handoff in its status log.
+3. Before editing any shared contract, data schema, config or integration file.
+4. Before each push.
+5. Whenever waiting for an API/dependency that the other agent may have completed.
+6. During active work, check the Source Control incoming/outgoing count; auto-fetch should refresh the remote reference about every 120 seconds.
+
+Do not pull in the middle of uncommitted edits. First finish and commit a coherent safe checkpoint, or preserve the work carefully before synchronising.
+
+### Safe checkpoint commands
+```powershell
+git status --short --branch
+git fetch origin
+git log --oneline --left-right HEAD...origin/Working-branch
+```
+
+If the working tree is clean and remote commits are incoming:
+```powershell
+git pull --rebase origin Working-branch
+```
+
+Before pushing your own committed work:
+```powershell
+git fetch origin
+git rebase origin/Working-branch
+git push origin Working-branch
+```
+
+If push is rejected, do not force-push. Fetch, rebase your own commit and push again. If conflicts touch the other agent's owned files or OpenAPI, stop and coordinate using the status logs.
+
+### Handoff format
+At the end of each coherent slice, the sending agent must push code and update its own status file with:
+- `HANDOFF: READY` or `HANDOFF: BLOCKED`
+- commit SHA
+- files and capability now available
+- tests actually run and results
+- API/schema version
+- exact next action requested from the other agent
+
+The receiving agent must pull the SHA, verify the implementation/tests, then write `ACKNOWLEDGED` and its next action in its own status file. A status-file claim is not proof until the commit and code are fetched and inspected.
+
+### Commit granularity
+Commit each tested vertical slice (for example Vachan API + tests, then Vachan UI integration). Do not push every keystroke or every file. Do not push knowingly broken/incomplete API contract changes. Small green commits reduce same-branch collisions.
+
+### Scope isolation
+- Frontend agent: `frontend/**`, frontend tests/lockfile and frontend status.
+- Backend agent: `backend/**`, `supabase/**`, OpenAPI, backend tests/lockfile and backend status.
+- Only the team lead changes `AGENTS.md`, `TEAM_SYNC.md` and `HUMAN_ACTIONS.md`.
+- Never edit the other agent's status file.

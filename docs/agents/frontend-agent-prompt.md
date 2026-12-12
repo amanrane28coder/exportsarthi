@@ -63,3 +63,19 @@ Use a separate local clone on Working-branch. Before each phase, fetch/pull and 
 
 ## Start
 Audit actual working tree and report frontend state. Build React/Vite foundation without damaging legacy prototype. Integrate against committed backend contract feature-by-feature. Build independent UI with labelled fixtures while API is being implemented, but never invent a live endpoint.
+
+
+## Continuous collaboration loop — mandatory
+
+Do not work for hours on a stale local copy. Both agents use separate local clones of the same remote branch `Working-branch`.
+
+1. VS Code auto-fetch is enabled in repository `.vscode/settings.json` every 120 seconds. Remember: fetch updates remote-tracking refs only; it does not update your working files.
+2. Before each new task/phase, after a peer handoff, before shared-schema work, before push, and whenever waiting on the peer: run `git status --short --branch`, `git fetch origin`, and `git log --oneline --left-right HEAD...origin/Working-branch`.
+3. If your tree is clean and incoming commits exist, run `git pull --rebase origin Working-branch`.
+4. Never pull over uncommitted work. Commit a coherent tested checkpoint or preserve the work safely first.
+5. Implement only your owned paths. Commit a tested vertical slice, fetch/rebase once more, then push.
+6. If push is rejected, fetch/rebase your own commit and retry. Never force-push, hard reset or discard the other agent's work.
+7. After pushing, update your own status file with `HANDOFF: READY/BLOCKED`, SHA, files, tests, contract version and exact next action for the peer.
+8. Read the peer's committed status, pull the SHA, verify code and tests, then record `ACKNOWLEDGED` in your own status file.
+
+Do not claim that Markdown is live messaging. The other agent sees your handoff only after it is pushed and they fetch/pull. Do not create background blind pull loops.
