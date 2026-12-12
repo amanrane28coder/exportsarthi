@@ -11,7 +11,7 @@ Status at stack/coordination reset: **the previous Node/Fastify experiment is no
 A prior Copilot report describes Node/Fastify + SQLite work on main in commits b1cb7a3, 0877100 and d083b76. Subsequent commits restored main to an earlier state. The inspected Working-branch tree does not contain that Node backend or API contract. Do not build on it as the production backend. Reuse domain ideas only after inspection and deliberate implementation in Python.
 
 ## Current phase
-PHASE 1 — baseline and contract; FastAPI vertical slice established.
+PHASE 2 — Vachan source-grounded proposal and review flow.
 
 ## Required migration approach
 1. Inspect original index.html rules and README.
@@ -35,6 +35,11 @@ Completed in this phase:
 - In-memory repository/test adapter; no claim of Supabase production persistence.
 - Initial Supabase PostgreSQL migration with canonical tables and RLS enabled.
 - Private `shipment-documents` Storage remains blocked on human project/bucket setup.
+- Vachan extraction now consumes uploaded UTF-8 TXT/CSV/EML bytes in the clearly
+  labelled in-memory demo adapter, verifies exact sentence quotes and character
+  spans, creates idempotent proposed obligations, and supports human confirm/reject.
+- PDF files are accepted as document metadata but extraction explicitly reports
+  that a PDF text/layout adapter is not configured.
 - OpenAPI contract updated to version 0.1.2 with additive legacy registration fields.
 - Direct PostgreSQL/SQLAlchemy via `SUPABASE_DB_URL` is recommended as the primary database access path.
   Storage should use the server-only Supabase SDK and private bucket.
@@ -45,6 +50,11 @@ Completed in this phase:
 - `backend/tests/**`
 - `supabase/migrations/001_initial_export_sarthi.sql`
 - `docs/contracts/openapi.yaml`
+- `backend/app/domain/vachan.py`
+- `backend/app/main.py`
+- `backend/app/repository.py`
+- `backend/tests/test_api.py`
+- `backend/tests/test_legacy_gate.py`
 
 ## Packages installed
 | Package | Version | Purpose | Licence |
@@ -63,24 +73,26 @@ Completed in this phase:
 ## Tests
 Executed on Python 3.12.9:
 - `backend/.venv/Scripts/python.exe -m pytest -q`
-- Result: 7 passed.
+- Result: 10 passed after Vachan upload/extraction/review flow.
 - `npx --yes @apidevtools/swagger-cli validate docs/contracts/openapi.yaml`
 - Result: valid OpenAPI 3.1 document.
 
 ## API/schema
 Backend owns docs/contracts/openapi.yaml.
 Contract version: 0.1.2.
-Current first usable capability: health, canonical shipment CRUD/list/workspace,
-deterministic evaluation, document upload metadata and Vachan proposal/decision
-data paths. Tithi replay, amendment resolution implementation, scheduling,
-financial calculations and real graph traversal remain to be completed.
+Current capability: health, canonical shipment CRUD/list/workspace,
+deterministic evaluation, document upload metadata, Vachan candidate creation
+from supported text uploads, exact source spans, and human confirm/reject.
+Tithi replay, amendment resolution implementation, scheduling, financial
+calculations and real graph traversal remain to be completed.
 
 ## Supabase decision still required
 Use Supabase PostgreSQL as managed database and private Supabase Storage for originals. Decide and document one primary DB access path: direct PostgreSQL/SQLAlchemy via SUPABASE_DB_URL or Supabase client API. Do not create two competing persistence stacks.
 
 ## Latest commit
 Documentation reset commit: `7a6f1af`.
-Implementation commit/push: `2f362c1` pushed to `Working-branch`.
+Implementation commit/push: `2f362c1`, `348b11a` pushed to `Working-branch`.
+Vachan slice commit/push: pending.
 
 ## Human actions
 Update HUMAN_ACTIONS.md when Supabase project creation, credentials, CLI login, migrations, hosting, AI provider key or sponsor access is needed.
@@ -92,7 +104,9 @@ Update HUMAN_ACTIONS.md when Supabase project creation, credentials, CLI login, 
 - Live PostgreSQL and private Supabase Storage cannot be claimed until the human project/CLI actions in `HUMAN_ACTIONS.md` are completed.
 
 ## Next action
-Next backend phase: complete persisted Supabase adapters and implement the Vachan
-seeded PO/email extraction/review flow with exact quote verification tests.
+Next backend phase: implement and test the Amendment Intelligence vertical
+slice, then continue with feasibility and the remaining modules. Supabase live
+persistence remains blocked until human project credentials and review are
+available; retain the explicit demo adapter meanwhile.
 
-HANDOFF: READY
+HANDOFF: READY after Vachan slice push

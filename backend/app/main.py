@@ -117,7 +117,9 @@ async def upload_document(
     }
     if file.content_type not in allowed_types:
         raise HTTPException(status_code=415, detail={"error": "unsupported_document", "message": "Unsupported file type"})
-    if file.size is not None and file.size > settings.max_upload_mb * 1024 * 1024:
+    max_upload_bytes = settings.max_upload_mb * 1024 * 1024
+    content = await file.read(max_upload_bytes + 1)
+    if len(content) > max_upload_bytes:
         raise HTTPException(status_code=413, detail={"error": "file_too_large", "message": "File exceeds configured size limit"})
 
     now = datetime.now(timezone.utc)
@@ -129,7 +131,9 @@ async def upload_document(
         processing_status="uploaded",
         uploaded_at=now,
     )
-    return repository.add_document(shipment_id, document)
+    repository.add_document(shipment_id, document)
+    repository.store_document_content(document.id, content)
+    return document
 
 
 @app.post("/api/v1/shipments/{shipment_id}/documents/{document_id}/extract")
@@ -140,13 +144,43 @@ async def extract_document(shipment_id: UUID, document_id: UUID):
     document = next((item for item in repository.list_documents(shipment_id) if item.id == document_id), None)
     if not document:
         raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Document was not found"})
-    # Deterministic local fixture mode: no document bytes are retained by the in-memory repository.
+    content = repository.get_document_content(document_id)
+    if content is None:
+        raise HTTPException(status_code=422, detail={"error": "source_unavailable", "message": "Original document bytes are unavailable"})
+    if document.mime_type == "application/pdf":
+        return {
+            "document_id": str(document_id),
+            "status": "needs_review",
+            "facts": [],
+            "candidate_obligations": [],
+            "warnings": ["PDF text/layout extraction is not configured; no facts were inferred."],
+        }
+    try:
+        original_text = content.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={"error": "extraction_failed", "message": "Document is not valid UTF-8 text"},
+        ) from exc
+
+    existing = [
+        obligation
+        for obligation in repository.list_obligations(shipment_id)
+        if obligation.source.document_id == str(document_id)
+    ]
+    if existing:
+        candidate_obligations = existing
+    else:
+        candidate_obligations = [
+            repository.add_obligation(shipment_id, obligation)
+            for obligation in propose_obligations(document_id, original_text)
+        ]
     return {
         "document_id": str(document_id),
-        "status": "needs_review",
+        "status": "needs_review" if candidate_obligations else "extracted",
         "facts": [],
-        "candidate_obligations": [],
-        "warnings": ["Text/layout extraction is not configured; proposal requires an uploaded source adapter."],
+        "candidate_obligations": candidate_obligations,
+        "warnings": [],
     }
 
 

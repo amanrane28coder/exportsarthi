@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from app.domain.legacy_gate import evaluate_legacy_gate
+from app.domain.vachan import propose_obligations, verify_quotation
 from app.models import Shipment
 
 
@@ -53,3 +54,18 @@ def test_pharma_usa_has_fda_blockers():
     ))
     assert result.verdict == "not_ready"
     assert any(item.code == "US_FDA_DRUG" for item in result.blockers)
+
+
+def test_obligation_quotes_are_exact_and_keep_character_spans():
+    source = "Buyer PO:\n  Quantity: 5,200 pieces in one lot. No partial shipment permitted."
+    obligations = propose_obligations(uuid4(), source)
+    assert len(obligations) == 2
+    for obligation in obligations:
+        assert source[obligation.source.start_character:obligation.source.end_character] == obligation.source.quoted_text
+        assert obligation.confirmation_status == "proposed"
+        assert obligation.fulfilment_status == "unverifiable"
+
+
+def test_quote_verification_rejects_invented_text():
+    assert verify_quotation("No partial shipment permitted.", "No partial shipment permitted.")
+    assert not verify_quotation("No partial shipment permitted.", "Partial shipment is acceptable.")

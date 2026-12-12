@@ -23,6 +23,7 @@ class InMemoryRepository:
     def __init__(self) -> None:
         self.shipments: dict[UUID, Shipment] = {}
         self.documents: dict[UUID, list[Document]] = {}
+        self.document_contents: dict[UUID, bytes] = {}
         self.obligations: dict[UUID, list[Obligation]] = {}
         self.evaluations: dict[UUID, list[Evaluation]] = {}
 
@@ -62,6 +63,12 @@ class InMemoryRepository:
 
     def list_documents(self, shipment_id: UUID) -> list[Document]:
         return list(self.documents.get(shipment_id, []))
+
+    def store_document_content(self, document_id: UUID, content: bytes) -> None:
+        self.document_contents[document_id] = content
+
+    def get_document_content(self, document_id: UUID) -> bytes | None:
+        return self.document_contents.get(document_id)
 
     def add_obligation(self, shipment_id: UUID, obligation: Obligation) -> Obligation:
         self.obligations.setdefault(shipment_id, []).append(obligation)
