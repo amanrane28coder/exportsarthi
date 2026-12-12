@@ -18,3 +18,12 @@ paths:
     post: {summary: Cancel simulation, responses: {'200': {description: Cancelled}}}
   /api/v1/shipments/{shipment_id}/operations/reports:
     get: {summary: Persisted impact reports, responses: {'200': {description: Reports}}}
+  /api/v1/shipments/{shipment_id}/operations/records/import-csv/preview:
+    post: {summary: CSV parse/validate/diff preview, no write, responses: {'200': {description: Preview rows/errors/valid}}}
+  /api/v1/shipments/{shipment_id}/operations/events:
+    get: {summary: List live events, optional status filter, responses: {'200': {description: Events}}}
+    post: {summary: Create PENDING live event (shift_days or new_values, evidence, provenance), responses: {'201': {description: Pending event}}}
+  /api/v1/shipments/{shipment_id}/operations/events/{event_id}/confirm:
+    post: {summary: Confirm event, apply change, persist impact report + audit, responses: {'200': {description: Event + impact report}}}
+  /api/v1/shipments/{shipment_id}/operations/events/{event_id}/reject:
+    post: {summary: Reject event, no record change, responses: {'200': {description: Rejected event}}}

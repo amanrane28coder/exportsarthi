@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Background, Controls, ReactFlow, ReactFlowProvider, type Edge, type Node } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 
@@ -11,6 +11,28 @@ export function OperationsSummary({ milestones, criticalPath }: { milestones: Op
     <tbody>{milestones.map(m => <tr key={m.external_id}><td>{m.name}</td><td>{m.record_type}</td><td>{m.earliest_finish ?? '—'}</td><td>{m.slack_days ?? '—'}</td><td>{m.status}</td><td>{m.provenance}</td></tr>)}</tbody></table></div>
 }
 
+export type OpsEvent = { id:string; record_external_id:string; record_type:string; event_type:string; shift_days?:number|null; old_values:Record<string,unknown>; new_values:Record<string,unknown>; source:string; provenance:string; evidence:string; status:string; received_at:string; source_timestamp?:string|null }
+export function EventsInbox({ events, onConfirm, onReject }: { events: OpsEvent[]; onConfirm:(id:string)=>void; onReject:(id:string)=>void }) {
+  const pending = events.filter(e=>e.status==='PENDING')
+  return <div><h3>Live events inbox ({pending.length} pending)</h3>
+    {pending.length===0 && <p>No pending events. New supplier/buyer updates appear here for confirmation.</p>}
+    {pending.map(e=><article key={e.id}>
+      <p><strong>{e.event_type}</strong> · {e.record_external_id} ({e.record_type}) {e.shift_days!=null && <>· shift {e.shift_days>0?'+':''}{e.shift_days} days</>}</p>
+      <p>Before: {JSON.stringify(e.old_values)} → After: {e.shift_days!=null?`${e.shift_days} day shift`:JSON.stringify(e.new_values)}</p>
+      {e.evidence && <blockquote>{e.evidence}</blockquote>}
+      <p><span>{e.provenance}</span> · source: {e.source} · as of {e.source_timestamp ?? e.received_at}</p>
+      <button onClick={()=>onConfirm(e.id)}>Confirm event</button>
+      <button onClick={()=>onReject(e.id)}>Reject</button>
+    </article>)}
+  </div>
+}
+export type CsvPreview = { rows:Array<{external_id:string;record_type:string;name:string;action:string;provenance:string;source:string}>; errors:Array<{row:number;error:string}>; valid:boolean; create_count:number }
+export function CsvPreviewTable({ preview }: { preview: CsvPreview }) {
+  return <div><p>CSV preview: {preview.create_count} to create{preview.valid?'':' — fix duplicates/errors before import'}</p>
+  <table><thead><tr><th>ID</th><th>Type</th><th>Name</th><th>Action</th><th>Provenance</th><th>Source</th></tr></thead>
+  <tbody>{preview.rows.map(r=><tr key={r.external_id}><td>{r.external_id}</td><td>{r.record_type}</td><td>{r.name}</td><td>{r.action}</td><td>{r.provenance}</td><td>{r.source}</td></tr>)}</tbody></table>
+  {preview.errors.map(e=><p key={e.row} role="alert">Row {e.row}: {e.error}</p>)}</div>
+}
 const base = () => (import.meta.env.VITE_API_BASE_URL as string | undefined) || 'http://localhost:8000/api/v1'
 async function call(path: string, init?: RequestInit) {
   const res = await fetch(`${base()}${path}`, { headers: { 'Content-Type': 'application/json' }, ...init })
@@ -24,11 +46,20 @@ export default function OperationsPanel({ shipmentId }: { shipmentId: string }) 
   const [graph, setGraph] = useState<OpsGraph>({ nodes: [], edges: [] })
   const [simulation, setSimulation] = useState<any>(null)
   const [selected, setSelected] = useState<string | null>(null)
+  const [events, setEvents] = useState<OpsEvent[]>([])
+  const [csvText, setCsvText] = useState('')
+  const [csvPreview, setCsvPreview] = useState<CsvPreview | null>(null)
+  const [eventForm, setEventForm] = useState({ record_external_id:'', event_type:'supplier_delay', shift_days:'4', source:'supplier email', evidence:'' })
   const [error, setError] = useState('')
   const [form, setForm] = useState({ external_id: '', record_type: 'procurement', name: '', duration_days: '1', depends_on: '', planned_start: '', source: 'user input' })
   const [plan, setPlan] = useState(() => ({ planning_date: new Date().toISOString().slice(0,10), deadline: '', shift_days: '4', record_external_id: '' }))
   const run = async (fn: () => Promise<void>) => { try { setError(''); await fn() } catch (e) { setError(e instanceof Error ? e.message : 'Operations failed') } }
   const refreshGraph = async () => setGraph(await call(`/shipments/${shipmentId}/operations/graph`))
+  const refreshEvents = async () => setEvents((await call(`/shipments/${shipmentId}/operations/events`)).items)
+  useEffect(()=>{ let live=true
+    call(`/shipments/${shipmentId}/operations/events`).then(r=>{ if(live) setEvents(r.items) }).catch(()=>{})
+    call(`/shipments/${shipmentId}/operations/graph`).then(r=>{ if(live) setGraph(r) }).catch(()=>{})
+    return ()=>{ live=false } },[shipmentId])
   const calculate = () => run(async () => {
     const r = await call(`/shipments/${shipmentId}/operations/feasibility/calculate`, { method: 'POST', body: JSON.stringify({ planning_date: plan.planning_date, deadline: plan.deadline }) })
     setMilestones(r.milestones); setCriticalPath(r.critical_path); await refreshGraph()
@@ -57,6 +88,25 @@ export default function OperationsPanel({ shipmentId }: { shipmentId: string }) 
         <p>Before {simulation.before.status} → After {simulation.after.status}</p>
         <button onClick={() => run(async () => { await call(`/shipments/${shipmentId}/operations/simulate/${simulation.simulation_id}/confirm`, {method:'POST'}); setSimulation(null); await calculate() })}>Confirm change</button>
         <button onClick={() => run(async () => { await call(`/shipments/${shipmentId}/operations/simulate/${simulation.simulation_id}/cancel`, {method:'POST'}); setSimulation(null) })}>Cancel</button></div>}
+    </div>
+    <EventsInbox events={events}
+      onConfirm={id=>run(async()=>{ await call(`/shipments/${shipmentId}/operations/events/${id}/confirm`,{method:'POST'}); await refreshEvents(); if(plan.deadline) await calculate(); else await refreshGraph() })}
+      onReject={id=>run(async()=>{ await call(`/shipments/${shipmentId}/operations/events/${id}/reject`,{method:'POST'}); await refreshEvents() })} />
+    <form onSubmit={e=>{e.preventDefault(); run(async()=>{ await call(`/shipments/${shipmentId}/operations/events`,{method:'POST',body:JSON.stringify({record_external_id:eventForm.record_external_id,event_type:eventForm.event_type,shift_days:Number(eventForm.shift_days),source:eventForm.source,evidence:eventForm.evidence,provenance:'USER_INPUT',planning_date:plan.planning_date,deadline:plan.deadline||null})}); await refreshEvents() })}}>
+      <h3>Report live update</h3>
+      <label>record<input required value={eventForm.record_external_id} onChange={e=>setEventForm({...eventForm,record_external_id:e.target.value})} /></label>
+      <label>event type<input required value={eventForm.event_type} onChange={e=>setEventForm({...eventForm,event_type:e.target.value})} /></label>
+      <label>shift days<input type="number" value={eventForm.shift_days} onChange={e=>setEventForm({...eventForm,shift_days:e.target.value})} /></label>
+      <label>source<input required value={eventForm.source} onChange={e=>setEventForm({...eventForm,source:e.target.value})} /></label>
+      <label>evidence quote<input value={eventForm.evidence} onChange={e=>setEventForm({...eventForm,evidence:e.target.value})} /></label>
+      <button type="submit">Send to inbox</button>
+    </form>
+    <div><h3>CSV import</h3>
+      <label>CSV file<input type="file" accept=".csv,text/csv" onChange={async e=>{ const f=e.target.files?.[0]; if(f){ setCsvText(await f.text()); setCsvPreview(null) } }} /></label>
+      <label>or paste CSV<textarea value={csvText} onChange={e=>{setCsvText(e.target.value); setCsvPreview(null)}} placeholder="external_id,record_type,name,duration_days,depends_on,planned_start,provenance,source" /></label>
+      <button disabled={!csvText} onClick={()=>run(async()=>setCsvPreview(await call(`/shipments/${shipmentId}/operations/records/import-csv/preview`,{method:'POST',body:JSON.stringify({csv_text:csvText,source:'csv upload'})})))}>Preview CSV</button>
+      {csvPreview && <><CsvPreviewTable preview={csvPreview} />
+      <button disabled={!csvPreview.valid} onClick={()=>run(async()=>{ await call(`/shipments/${shipmentId}/operations/records/import-csv`,{method:'POST',body:JSON.stringify({csv_text:csvText,source:'csv upload'})}); setCsvPreview(null); setCsvText(''); await refreshGraph() })}>Confirm import</button></>}
     </div>
     <OperationsSummary milestones={milestones} criticalPath={criticalPath} />
     {graph.nodes.length > 0 && <div className="flow-canvas" aria-label="Operational impact graph"><ReactFlowProvider><ReactFlow nodes={nodes} edges={edges} fitView onNodeClick={(_e,n)=>setSelected(n.id)}><Background/><Controls/></ReactFlow></ReactFlowProvider></div>}

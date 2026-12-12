@@ -75,3 +75,40 @@ def test_csv_import(tmp_path):
     store = OperationsStore(str(tmp_path/"ops.json"))
     items = store.import_csv(SID, "external_id,record_type,name,duration_days,depends_on,source\np1,procurement,Buy fabric,3,,supplier email\np2,production,Sew,2,p1,plan\n", "upload.csv")
     assert [i.external_id for i in items] == ["p1","p2"]
+
+def test_live_event_confirm_propagates_and_reject_no_change(tmp_path):
+    from app.modules.operations.models import OperationalEventCreate
+    store = OperationsStore(str(tmp_path/"ops.json"))
+    for item in chain():
+        store.add_record(SID, OperationalRecordCreate(**item.model_dump(exclude={"id","shipment_id","created_at","updated_at"})))
+    before = next(r for r in store.list_records(SID) if r.external_id=="procurement").planned_start
+    ev = store.create_event(SID, OperationalEventCreate(record_external_id="procurement",
+        event_type="supplier_delay", shift_days=4, source="supplier email (simulated)",
+        evidence="Fabric dispatch delayed by 4 days", planning_date=date(2026,1,5), deadline=date(2026,1,20)))
+    assert ev.status=="PENDING" and store.list_events(SID,"PENDING")
+    # pending does not change records
+    assert next(r for r in store.list_records(SID) if r.external_id=="procurement").planned_start==before
+    result = store.confirm_event(SID, ev.id)
+    assert result["event"]["status"]=="CONFIRMED"
+    assert "production" in result["impact_report"]["affected_external_ids"]
+    assert "cutoff" in result["impact_report"]["affected_external_ids"]
+    after = next(r for r in store.list_records(SID) if r.external_id=="procurement").planned_start
+    assert (after-before).days==4
+    with pytest.raises(OperationsError): store.confirm_event(SID, ev.id)
+    ev2 = store.create_event(SID, OperationalEventCreate(record_external_id="production",
+        event_type="note", new_values={"name":"Sewing"}, source="user"))
+    assert store.reject_event(SID, ev2.id).status=="REJECTED"
+    assert next(r for r in store.list_records(SID) if r.external_id=="production").name=="production"
+    reopened = OperationsStore(str(tmp_path/"ops.json"))
+    assert len(reopened.list_events(SID))==2 and reopened.list_reports(SID)
+
+def test_csv_preview_no_write_and_atomic_import(tmp_path):
+    store = OperationsStore(str(tmp_path/"ops.json"))
+    csv_text="external_id,record_type,name,duration_days,depends_on,source\np1,procurement,Buy fabric,3,,supplier email\np2,production,Sew,2,p1,plan\n"
+    preview = store.preview_csv(SID, csv_text, "upload.csv")
+    assert preview["valid"] and preview["create_count"]==2 and store.list_records(SID)==[]
+    dup = store.preview_csv(SID, csv_text+"p1,procurement,Dup,1,,x\n", "upload.csv")
+    assert not dup["valid"]
+    with pytest.raises(OperationsError): store.import_csv(SID, csv_text+"p1,procurement,Dup,1,,x\n", "upload.csv")
+    assert store.list_records(SID)==[]
+    assert [i.external_id for i in store.import_csv(SID, csv_text, "upload.csv")]==["p1","p2"]

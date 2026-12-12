@@ -1,7 +1,7 @@
 from uuid import UUID
 from fastapi import APIRouter, HTTPException
 from .engine import OperationsError, build_operational_graph, calculate_feasibility
-from .models import CsvImportRequest, OperationalRecordCreate, ScheduleRequest, SimulateRequest
+from .models import CsvImportRequest, OperationalEventCreate, OperationalRecordCreate, ScheduleRequest, SimulateRequest
 from .store import OperationsStore
 
 store = OperationsStore()
@@ -25,6 +25,31 @@ def build_router(repository) -> APIRouter:
         record = guard(lambda: store.add_record(shipment_id, payload))
         repository.record_audit_event(shipment_id, "operational_record_created", new_value=record.model_dump(mode="json"))
         return record
+    @router.post("/records/import-csv/preview")
+    def preview_csv(shipment_id: UUID, payload: CsvImportRequest):
+        shipment(shipment_id)
+        return guard(lambda: store.preview_csv(shipment_id, payload.csv_text, payload.source))
+    @router.post("/events", status_code=201)
+    def create_event(shipment_id: UUID, payload: OperationalEventCreate):
+        shipment(shipment_id)
+        event = guard(lambda: store.create_event(shipment_id, payload))
+        repository.record_audit_event(shipment_id, "operational_event_received", new_value=event.model_dump(mode="json"))
+        return event
+    @router.get("/events")
+    def list_events(shipment_id: UUID, status: str | None = None):
+        shipment(shipment_id); return {"items": store.list_events(shipment_id, status)}
+    @router.post("/events/{event_id}/confirm")
+    def confirm_event(shipment_id: UUID, event_id: UUID):
+        shipment(shipment_id)
+        result = guard(lambda: store.confirm_event(shipment_id, event_id))
+        repository.record_audit_event(shipment_id, "operational_event_confirmed", new_value=result)
+        return result
+    @router.post("/events/{event_id}/reject")
+    def reject_event(shipment_id: UUID, event_id: UUID):
+        shipment(shipment_id)
+        event = guard(lambda: store.reject_event(shipment_id, event_id))
+        repository.record_audit_event(shipment_id, "operational_event_rejected", new_value=event.model_dump(mode="json"))
+        return event
     @router.post("/records/import-csv", status_code=201)
     def import_csv(shipment_id: UUID, payload: CsvImportRequest):
         shipment(shipment_id)

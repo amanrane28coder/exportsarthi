@@ -41,3 +41,26 @@ class SimulateRequest(ScheduleRequest):
 class CsvImportRequest(BaseModel):
     csv_text: str = Field(min_length=1)
     source: str = Field(min_length=1)
+
+class OperationalEventCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    record_external_id: str = Field(min_length=1)
+    event_type: str = Field(min_length=1)
+    shift_days: int | None = None
+    new_values: dict[str, Any] = Field(default_factory=dict)
+    source: str = Field(min_length=1)
+    provenance: Provenance = "USER_INPUT"
+    evidence: str = ""
+    source_timestamp: datetime | None = None
+    planning_date: date | None = None
+    deadline: date | None = None
+
+class OperationalEvent(OperationalEventCreate):
+    id: UUID = Field(default_factory=uuid4)
+    shipment_id: UUID
+    record_type: str = ""
+    old_values: dict[str, Any] = Field(default_factory=dict)
+    status: Literal["PENDING", "CONFIRMED", "REJECTED"] = "PENDING"
+    received_at: datetime
+    decided_at: datetime | None = None
+    impact_report_id: str | None = None

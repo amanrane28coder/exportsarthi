@@ -13,3 +13,18 @@ describe('OperationsSummary', () => {
     expect(screen.getByText('USER_INPUT')).toBeTruthy()
   })
 })
+
+import { CsvPreviewTable, EventsInbox } from './OperationsPanel'
+describe('live events + csv preview', () => {
+  it('shows pending event evidence before/after and badges', () => {
+    render(<EventsInbox onConfirm={()=>{}} onReject={()=>{}} events={[{id:'1',record_external_id:'procurement',record_type:'procurement',event_type:'supplier_delay',shift_days:4,old_values:{planned_start:'2026-01-05'},new_values:{},source:'supplier email',provenance:'USER_INPUT',evidence:'delayed 4 days',status:'PENDING',received_at:'2026-01-05T00:00:00Z'}]} />)
+    expect(screen.getByText(/Live events inbox \(1 pending\)/)).toBeTruthy()
+    expect(screen.getByText(/delayed 4 days/)).toBeTruthy()
+    expect(screen.getByText(/Confirm event/)).toBeTruthy()
+  })
+  it('shows csv preview actions', () => {
+    render(<CsvPreviewTable preview={{valid:true,create_count:1,errors:[],rows:[{external_id:'p1',record_type:'procurement',name:'Buy fabric',action:'create',provenance:'USER_INPUT',source:'csv'}]}} />)
+    expect(screen.getByText(/1 to create/)).toBeTruthy()
+    expect(screen.getByText('create')).toBeTruthy()
+  })
+})

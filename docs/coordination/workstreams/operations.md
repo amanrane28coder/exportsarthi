@@ -20,3 +20,13 @@ Contract: `docs/contracts/modules/operations.yaml`.
 Acceptance: procurement +4d simulation propagates to production/cut-off, classifications,
 cancel restores, confirm persists report — covered in backend tests.
 No invented lead times/capacities/carrier data; provenance labels preserved.
+
+Live events + CSV preview (Dec 12): operational_events (migration 005) PENDING/CONFIRMED/
+REJECTED with old/new values, source, provenance, evidence, timestamps. Pending never changes
+records; confirm applies shift/new_values, runs impact simulation when planning/deadline
+supplied, persists report + audit; reject is no-change. CSV preview endpoint parses/validates/
+diffs (create/duplicate) with no write; confirm import is atomic (duplicates/errors rejected).
+Frontend: pending inbox with evidence before/after + confirm/reject, report-live-update form,
+CSV file/paste preview table + confirm import, provenance/source/as-of badges, refresh after
+confirm. Webhook not added (event create endpoint is the ingestion point; signed partner
+webhook is follow-up). Tests: backend 68/68, frontend 14/14, build+lint clean.
