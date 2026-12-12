@@ -16,6 +16,8 @@
 - Added the React Query provider and responsive desktop/mobile layout.
 - Added shipment create/list/open and Vachan list/confirm/reject API methods.
 - Added a shipment context bar and Vachan obligation review panel.
+- Added contract 0.1.8 fulfilment-review and dated-evaluation API methods.
+- Added exact-evidence review controls for confirmed Vachan obligations.
 
 ## Files created/modified
 - `frontend/package.json`
@@ -46,12 +48,14 @@
 ## Tests
 - Red: workspace test failed against the Vite starter as expected.
 - Green: `npm test -- --run` — 2 test files passed.
+- `npm test -- --run` — 3 tests passed after 0.1.8 fulfilment/evaluation integration.
 - `npm run build` — passed.
 - `npm run lint` — passed.
+- Live browser: create shipment reached FastAPI 0.1.8 and returned NEEDS_REVIEW with 0 blockers / 5 unverifiable items.
 - Automated test only covers the readiness identity and six module destinations at this phase.
 
 ## API/schema
-- Contract version: OpenAPI 3.1.0 / implementation contract 0.1.6.
+- Contract version: OpenAPI 3.1.0 / implementation contract 0.1.8.
 - API client is contract-shaped and currently exposes health, shipment listing and workspace retrieval.
 - Backend owns all business decisions and remains the integration authority.
 - No endpoint implementation or live shipment response is claimed.

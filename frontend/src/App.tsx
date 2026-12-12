@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
-import { api, type ShipmentCreate } from './api/client'
+import { api, type FulfilmentReviewRequest, type ShipmentCreate } from './api/client'
 
 const modules = [
   { id: 'vachan', label: 'Vachan' },
@@ -12,9 +12,86 @@ const modules = [
   { id: 'impact', label: 'Impact Graph' },
 ]
 
+function FulfilmentReviewForm({
+  onReview,
+  pending,
+}: {
+  onReview: (payload: FulfilmentReviewRequest) => void
+  pending: boolean
+}) {
+  const [status, setStatus] = useState<FulfilmentReviewRequest['status']>('satisfied')
+  const [documentId, setDocumentId] = useState('')
+  const [quotedText, setQuotedText] = useState('')
+  const [startCharacter, setStartCharacter] = useState('')
+  const [endCharacter, setEndCharacter] = useState('')
+  const [reviewerNote, setReviewerNote] = useState('')
+
+  return (
+    <form
+      className="review-form"
+      onSubmit={(event) => {
+        event.preventDefault()
+        onReview({
+          status,
+          evidence_document_id: documentId,
+          quoted_text: quotedText,
+          start_character: startCharacter === '' ? undefined : Number(startCharacter),
+          end_character: endCharacter === '' ? undefined : Number(endCharacter),
+          reviewer_note: reviewerNote || undefined,
+        })
+      }}
+    >
+      <select aria-label="Fulfilment status" value={status} onChange={(event) => setStatus(event.target.value as FulfilmentReviewRequest['status'])}>
+        <option value="satisfied">Satisfied</option>
+        <option value="unsatisfied">Unsatisfied</option>
+      </select>
+      <input
+        aria-label="Evidence document ID"
+        placeholder="Evidence document ID"
+        value={documentId}
+        onChange={(event) => setDocumentId(event.target.value)}
+        required
+      />
+      <input
+        aria-label="Exact evidence quotation"
+        placeholder="Exact quotation"
+        value={quotedText}
+        onChange={(event) => setQuotedText(event.target.value)}
+        required
+      />
+      <input
+        aria-label="Start character"
+        type="number"
+        min="0"
+        placeholder="Start character"
+        value={startCharacter}
+        onChange={(event) => setStartCharacter(event.target.value)}
+      />
+      <input
+        aria-label="End character"
+        type="number"
+        min="0"
+        placeholder="End character"
+        value={endCharacter}
+        onChange={(event) => setEndCharacter(event.target.value)}
+      />
+      <input
+        aria-label="Reviewer note"
+        placeholder="Reviewer note"
+        value={reviewerNote}
+        onChange={(event) => setReviewerNote(event.target.value)}
+      />
+      <button type="submit" disabled={pending}>
+        {pending ? 'Saving review…' : 'Submit evidence review'}
+      </button>
+    </form>
+  )
+}
+
 function App() {
   const queryClient = useQueryClient()
   const [selectedShipmentId, setSelectedShipmentId] = useState<string | null>(null)
+  const [evaluationDate, setEvaluationDate] = useState('')
   const { register, handleSubmit, reset } = useForm<ShipmentCreate>({
     defaultValues: {
       buyer_name: '',
@@ -55,6 +132,25 @@ function App() {
       api.decideObligation(selectedShipmentId as string, obligationId, decision),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['obligations', selectedShipmentId] })
+      queryClient.invalidateQueries({ queryKey: ['workspace', selectedShipmentId] })
+    },
+  })
+  const reviewFulfilment = useMutation({
+    mutationFn: ({ obligationId, payload }: { obligationId: string; payload: FulfilmentReviewRequest }) =>
+      api.reviewFulfilment(selectedShipmentId as string, obligationId, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['obligations', selectedShipmentId] })
+      queryClient.invalidateQueries({ queryKey: ['workspace', selectedShipmentId] })
+    },
+  })
+  const evaluateShipment = useMutation({
+    mutationFn: () =>
+      api.evaluateShipment(
+        selectedShipmentId as string,
+        evaluationDate || undefined,
+        'filing',
+      ),
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['workspace', selectedShipmentId] })
     },
   })
@@ -179,6 +275,19 @@ function App() {
                 ? `${workspace.data.evaluation.blockers.length} blockers · ${workspace.data.evaluation.unverifiable_items.length} unverifiable`
                 : 'Not evaluated'}
             </strong>
+            {selectedShipmentId && (
+              <div className="evaluation-action">
+                <input
+                  aria-label="Evaluation date"
+                  type="date"
+                  value={evaluationDate}
+                  onChange={(event) => setEvaluationDate(event.target.value)}
+                />
+                <button type="button" onClick={() => evaluateShipment.mutate()} disabled={evaluateShipment.isPending}>
+                  {evaluateShipment.isPending ? 'Evaluating…' : 'Run evaluation'}
+                </button>
+              </div>
+            )}
           </div>
         </section>
 
@@ -237,6 +346,17 @@ function App() {
                           Reject
                         </button>
                       </div>
+                    )}
+                    {obligation.confirmation_status === 'confirmed' && (
+                      <FulfilmentReviewForm
+                        pending={reviewFulfilment.isPending}
+                        onReview={(payload) =>
+                          reviewFulfilment.mutate({
+                            obligationId: obligation.id,
+                            payload,
+                          })
+                        }
+                      />
                     )}
                   </article>
                 ))}

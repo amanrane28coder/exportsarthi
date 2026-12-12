@@ -373,6 +373,43 @@ h3 {
   color: #147a67;
 }
 
+.evaluation-action {
+  display: grid;
+  grid-template-columns: minmax(130px, 1fr) auto;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.evaluation-action input,
+.evaluation-action button,
+.review-form input,
+.review-form select,
+.review-form button {
+  min-height: 44px;
+  border: 1px solid #cfc8b8;
+  border-radius: 8px;
+  background: #fff;
+  padding: 8px 10px;
+  color: #17252d;
+}
+
+.evaluation-action button,
+.review-form button {
+  border: 0;
+  background: #147a67;
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.review-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(140px, 1fr));
+  gap: 8px;
+  align-self: start;
+  min-width: 420px;
+}
+
 :focus-visible {
   outline: 3px solid #e49b4a;
   outline-offset: 2px;
@@ -461,5 +498,14 @@ h3 {
 
   .obligation-actions {
     flex-wrap: wrap;
+  }
+
+  .review-form {
+    min-width: 0;
+    grid-template-columns: 1fr;
+  }
+
+  .evaluation-action {
+    grid-template-columns: 1fr;
   }
 }

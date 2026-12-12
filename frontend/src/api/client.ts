@@ -43,6 +43,28 @@ export type Obligation = {
   }
 }
 
+export type FulfilmentReviewRequest = {
+  status: 'satisfied' | 'unsatisfied'
+  evidence_document_id: string
+  quoted_text: string
+  start_character?: number
+  end_character?: number
+  reviewer_note?: string
+}
+
+export type Evaluation = {
+  id: string
+  shipment_id: string
+  evaluated_at: string
+  evaluation_date?: string | null
+  event_type?: string | null
+  verdict: 'ready_to_file' | 'not_ready' | 'ready_with_warnings' | 'needs_review'
+  blockers: Array<Record<string, unknown>>
+  warnings: Array<Record<string, unknown>>
+  unverifiable_items: Array<Record<string, unknown>>
+  recommended_actions?: Array<Record<string, unknown>>
+}
+
 export type ShipmentWorkspace = {
   shipment: Shipment
   documents: unknown[]
@@ -111,6 +133,35 @@ export const api = {
         body: JSON.stringify({
           decision,
           reviewer_note: reviewerNote,
+        }),
+      },
+    ),
+  reviewFulfilment: (
+    shipmentId: string,
+    obligationId: string,
+    payload: FulfilmentReviewRequest,
+  ) =>
+    request<Obligation>(
+      `/shipments/${encodeURIComponent(shipmentId)}/obligations/${encodeURIComponent(obligationId)}/fulfilment-review`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+    ),
+  evaluateShipment: (
+    shipmentId: string,
+    evaluationDate?: string,
+    eventType?: string,
+  ) =>
+    request<Evaluation>(
+      `/shipments/${encodeURIComponent(shipmentId)}/evaluate`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          evaluation_date: evaluationDate,
+          event_type: eventType,
         }),
       },
     ),

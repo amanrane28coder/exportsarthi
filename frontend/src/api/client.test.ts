@@ -57,4 +57,48 @@ describe('ExportSarthi API client', () => {
       expect.objectContaining({ method: 'PATCH' }),
     )
   })
+
+  it('posts source-grounded fulfilment evidence and dated evaluation to contract 0.1.8', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        id: 'obl-1',
+        obligation_type: 'quantity',
+        requirement: '5,000 pieces',
+        severity: 'block',
+        confirmation_status: 'confirmed',
+        fulfilment_status: 'satisfied',
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        id: 'ev-1',
+        shipment_id: 'ship-1',
+        evaluated_at: '2026-12-12T00:00:00Z',
+        verdict: 'ready_with_warnings',
+        blockers: [],
+        warnings: [],
+        unverifiable_items: [],
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+
+    vi.stubGlobal('fetch', fetchMock)
+
+    await api.reviewFulfilment('ship-1', 'obl-1', {
+      status: 'satisfied',
+      evidence_document_id: 'doc-1',
+      quoted_text: '5,000 pieces',
+      start_character: 12,
+      end_character: 24,
+      reviewer_note: 'Matches the verified packing list',
+    })
+    await api.evaluateShipment('ship-1', '2026-12-12', 'filing')
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining('/shipments/ship-1/obligations/obl-1/fulfilment-review'),
+      expect.objectContaining({ method: 'POST' }),
+    )
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining('/shipments/ship-1/evaluate'),
+      expect.objectContaining({ method: 'POST' }),
+    )
+  })
 })
