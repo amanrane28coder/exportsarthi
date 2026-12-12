@@ -3,6 +3,7 @@ export type HealthResponse = {
   service: string
   version: string
   database?: 'connected' | 'unavailable' | 'not_configured'
+  storage?: 'connected' | 'unavailable' | 'not_configured'
 }
 
 export type ShipmentCreate = {
@@ -29,6 +30,27 @@ export type Shipment = ShipmentCreate & {
   updated_at: string
 }
 
+export type SourceReference = {
+  document_id: string
+  page_number?: number
+  start_character?: number
+  end_character?: number
+  quoted_text: string
+  normalized_bbox?: number[]
+  cell_reference?: string
+  location_label?: string
+}
+
+export type ExtractedFact = {
+  id: string
+  field_name: string
+  proposed_value?: unknown
+  normalized_value?: unknown
+  confidence?: number
+  verification_status: string
+  source?: SourceReference
+}
+
 export type Obligation = {
   id: string
   obligation_type: string
@@ -37,10 +59,7 @@ export type Obligation = {
   confirmation_status: 'proposed' | 'confirmed' | 'rejected' | 'superseded' | 'needs_review'
   fulfilment_status: 'satisfied' | 'unsatisfied' | 'unverifiable'
   evidence_required?: string[]
-  source?: {
-    document_id: string
-    quoted_text: string
-  }
+  source?: SourceReference
 }
 
 export type FulfilmentReviewRequest = {
@@ -68,18 +87,13 @@ export type Evaluation = {
 export type ShipmentWorkspace = {
   shipment: Shipment
   documents: Document[]
+  extracted_facts?: ExtractedFact[]
   obligations: Obligation[]
   amendments: Amendment[]
-  feasibility: unknown
+  feasibility?: FeasibilityResult
   exposures: Exposure[]
   impact_graph: ImpactGraph
-  evaluation: {
-    verdict: 'ready_to_file' | 'not_ready' | 'ready_with_warnings' | 'needs_review'
-    evaluated_at: string
-    blockers: unknown[]
-    warnings: unknown[]
-    unverifiable_items: unknown[]
-  }
+  evaluation: Evaluation
 }
 
 export type Amendment = {
@@ -93,17 +107,249 @@ export type Amendment = {
 
 export type Exposure = {
   id: string
-  exposure_type: 'confirmed_exposure' | 'unpriced_risk' | 'unverified_incentive' | 'verified_incentive'
+  shipment_id: string
+  obligation_id?: string | null
+  exposure_type: 'confirmed_exposure' | 'unpriced_risk' | 'unverified_incentive' | 'verified_incentive' | 'not_eligible'
   currency: string | null
   amount: string | null
   formula: string
   verification_status: string
   calculation_provenance?: string
+  source_url?: string | null
+  notification_reference?: string | null
+  schedule_id?: string | null
+  source_verified_on?: string | null
+  status_reason?: string | null
+  source?: Obligation['source'] | null
+  supporting_sources?: Obligation['source'][]
 }
 
 export type ImpactGraph = {
-  nodes: Array<{ id: string; type: string; label: string; status: string }>
+  nodes: Array<{
+    id: string
+    type: string
+    label: string
+    status: string
+    metadata?: Record<string, unknown>
+  }>
   edges: Array<{ id: string; source: string; target: string; relationship: string }>
+}
+
+export type FeasibilityTask = {
+  id: string
+  name: string
+  duration_days?: number
+  provenance: 'VERIFIED' | 'TYPICAL' | 'USER_INPUT' | 'UNVERIFIABLE'
+  depends_on: string[]
+}
+
+export type FeasibilityPlanInput = {
+  planning_date: string
+  deadline: string
+  tasks: FeasibilityTask[]
+}
+
+export type FeasibilityResult = {
+  status: 'feasible' | 'at_risk' | 'infeasible' | 'unverifiable'
+  milestones: Array<Record<string, unknown>>
+  dependencies: Array<Record<string, unknown>>
+  critical_path?: string[]
+  assumptions?: string[]
+}
+
+export type RuleReplay = {
+  from_date: string
+  to_date: string
+  event_type?: string
+  changes: Array<{
+    rule_id: string
+    change: string
+    status_before: string
+    status_after: string
+    explanation?: {
+      notification_reference?: string | null
+      source_url?: string | null
+      publication_date?: string | null
+      effective_from?: string | null
+      effective_to?: string | null
+      conditions?: string[]
+      previous_version_id?: string | null
+      changed_conditions?: Array<Record<string, unknown>>
+    }
+  }>
+  evaluation_before?: Evaluation
+  evaluation_after?: Evaluation
+}
+
+export type PenaltyExposureRequest = {
+  obligation_id: string
+  delay_days?: number
+  terms?: PenaltyTerms
+  interaction?: 'single' | 'additive' | 'maximum' | 'unresolved'
+  additional_clauses?: Array<{
+    obligation_id: string
+    delay_days?: number
+    terms: PenaltyTerms
+  }>
+}
+
+export type PenaltyTier = {
+  from_delay_day: number
+  through_delay_day?: number
+  rate_percent_per_day: string
+}
+
+export type PenaltyTerms = {
+  penalty_type: 'daily_percentage' | 'fixed' | 'tiered_daily_percentage' | 'quantity_shortfall' | 'documentary'
+  currency: string
+  base?: 'contract_value' | 'shipment_value'
+  rate_percent_per_day?: string
+  fixed_amount?: string
+  amount_per_unit?: string
+  shortfall_quantity?: string
+  grace_period_days?: number
+  cap_amount?: string
+  tiers?: PenaltyTier[]
+  reviewer_id: string
+  reviewer_note?: string
+}
+
+export type StatutoryRule = {
+  id: string
+  rule_family_id: string
+  version_number: number
+  previous_version_id?: string | null
+  supersedes_rule_id?: string | null
+  rule_name: string
+  jurisdiction: string
+  hs_code_scope: string[]
+  destination_scope: string[]
+  publication_date?: string | null
+  effective_from?: string | null
+  effective_to?: string | null
+  source_url: string
+  notification_reference: string
+  verified_on: string
+  requirement: string
+  conditions: string[]
+  source_excerpt?: string | null
+  evidence_required: string[]
+  severity: 'block' | 'warning' | 'info'
+  source_status: 'unverified' | 'verified' | 'disputed' | 'stale'
+  review_status: 'proposed' | 'approved' | 'rejected' | 'needs_review'
+  reviewer_id?: string | null
+  reviewer_note?: string | null
+}
+
+export type RegulatorySource = {
+  id: string
+  authority: string
+  base_url: string
+  official_hosts: string[]
+  source_types: string[]
+}
+
+export type NotificationImportRequest = {
+  id: string
+  rule_family_id: string
+  rule_name: string
+  jurisdiction: string
+  hs_code_scope: string[]
+  destination_scope: string[]
+  publication_date: string
+  effective_from?: string | null
+  effective_to?: string | null
+  source_url: string
+  notification_reference: string
+  verified_on: string
+  requirement: string
+  conditions: string[]
+  evidence_required: string[]
+  previous_version_id?: string
+  supersedes_rule_id?: string
+  source_excerpt: string
+}
+
+export type RuleReviewRequest = {
+  decision: 'approve' | 'reject' | 'needs_review'
+  reviewer_id: string
+  reviewer_note?: string
+  source_verified?: boolean
+  source_status?: 'verified' | 'disputed' | 'stale'
+  effective_from?: string
+  effective_to?: string
+  conditions?: string[]
+}
+
+export type RuleReviewResponse = {
+  rule: StatutoryRule
+  affected_shipments: Array<{
+    shipment_id: string
+    shipment_reference?: string | null
+    status_at_effective_from: string
+  }>
+  truncated: boolean
+  reevaluation_required: boolean
+}
+
+export type IncentiveSchedule = {
+  id: string
+  scheme: 'RoDTEP' | 'Duty Drawback' | 'RoSCTL' | 'Advance Authorisation' | 'FTA'
+  hs_code_scope: string[]
+  destination_scope: string[]
+  eligible_export_types: Array<'DTA' | 'AA' | 'SEZ' | 'EOU'>
+  effective_from: string
+  effective_to?: string | null
+  publication_date: string
+  notification_reference: string
+  source_url: string
+  supporting_source_urls: string[]
+  source_excerpt: string
+  unit: string
+  currency: string
+  rate_percent?: string | null
+  cap_per_unit?: string | null
+  exclusions: string[]
+  excluded_schemes: string[]
+  stackable_with: string[]
+  verified_on: string
+  source_status: 'unverified' | 'verified' | 'disputed' | 'stale'
+  review_status: 'proposed' | 'approved' | 'rejected' | 'needs_review'
+  reviewer_id?: string | null
+  reviewer_note?: string | null
+}
+
+export type IncentiveScheduleReviewRequest = {
+  decision: 'approve' | 'reject' | 'needs_review'
+  reviewer_id: string
+  reviewer_note?: string
+  source_verified?: boolean
+  source_status?: 'verified' | 'disputed' | 'stale'
+}
+
+export type IncentiveCalculationRequest = {
+  scheme: IncentiveSchedule['scheme']
+  event_date: string
+  export_type: 'DTA' | 'AA' | 'SEZ' | 'EOU'
+  fob_value_inr: string
+  quantity_kg: string
+  other_schemes: string[]
+}
+
+export type ExtractionResult = {
+  document_id: string
+  status: 'extracted' | 'needs_review' | 'unsupported_format' | 'failed'
+  facts: ExtractedFact[]
+  candidate_obligations?: Obligation[]
+  warnings?: string[]
+}
+
+export type AmendmentResolution = {
+  amendment: Amendment
+  affected_obligation_ids: string[]
+  reevaluation_required: boolean
+  impacted_node_ids?: string[]
+  impact_graph?: ImpactGraph | null
 }
 
 export type Document = {
@@ -119,14 +365,30 @@ const baseUrl =
   import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '') ??
   'http://localhost:8000/api/v1'
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${baseUrl}${path}`, {
-    ...init,
-    headers: {
-      Accept: 'application/json',
-      ...init?.headers,
-    },
-  })
+async function request<T>(
+  path: string,
+  init?: RequestInit,
+  timeoutMs = 30000,
+): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch(`${baseUrl}${path}`, {
+      ...init,
+      signal: init?.signal ?? AbortSignal.timeout(timeoutMs),
+      headers: {
+        Accept: 'application/json',
+        ...init?.headers,
+      },
+    })
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'TimeoutError') {
+      throw new Error(
+        `Request timed out after ${Math.round(timeoutMs / 1000)}s. ` +
+          'The document is saved — retry Extract, or check the backend is running.',
+      )
+    }
+    throw error
+  }
 
   if (!response.ok) {
     const body = await response.text()
@@ -203,11 +465,25 @@ export const api = {
       `/shipments/${encodeURIComponent(shipmentId)}/amendments`,
     ),
   getFeasibility: (shipmentId: string) =>
-    request<{ status: string; milestones: unknown[]; dependencies: unknown[]; critical_path: string[] }>(
+    request<FeasibilityResult>(
       `/shipments/${encodeURIComponent(shipmentId)}/feasibility`,
     ),
-  replayTithi: (shipmentId: string, eventDateFrom: string, eventDateTo: string) =>
-    request<unknown>(
+  setFeasibilityPlan: (shipmentId: string, payload: FeasibilityPlanInput) =>
+    request<FeasibilityResult>(
+      `/shipments/${encodeURIComponent(shipmentId)}/feasibility`,
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+    ),
+  replayTithi: (
+    shipmentId: string,
+    eventDateFrom: string,
+    eventDateTo: string,
+    eventType?: string,
+  ) =>
+    request<RuleReplay>(
       `/shipments/${encodeURIComponent(shipmentId)}/tithi/replay`,
       {
         method: 'POST',
@@ -215,12 +491,71 @@ export const api = {
         body: JSON.stringify({
           event_date_from: eventDateFrom,
           event_date_to: eventDateTo,
+          event_type: eventType || undefined,
         }),
+      },
+    ),
+  listRegulatorySources: () =>
+    request<{ items: RegulatorySource[] }>('/regulatory/sources'),
+  listRegulatoryRules: () =>
+    request<{ items: StatutoryRule[] }>('/regulatory/rules'),
+  importRegulatoryNotification: (payload: NotificationImportRequest) =>
+    request<StatutoryRule>('/regulatory/notifications/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  listRegulatoryRuleVersions: (ruleId: string) =>
+    request<{ rule_family_id: string; items: StatutoryRule[] }>(
+      `/regulatory/rules/${encodeURIComponent(ruleId)}/versions`,
+    ),
+  reviewRegulatoryRule: (ruleId: string, payload: RuleReviewRequest) =>
+    request<RuleReviewResponse>(
+      `/regulatory/rules/${encodeURIComponent(ruleId)}/review`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+    ),
+  listIncentiveSchedules: () =>
+    request<{ items: IncentiveSchedule[] }>('/regulatory/incentive-schedules'),
+  importIncentiveSchedule: (payload: IncentiveSchedule) =>
+    request<IncentiveSchedule>('/regulatory/incentive-schedules', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  reviewIncentiveSchedule: (scheduleId: string, payload: IncentiveScheduleReviewRequest) =>
+    request<IncentiveSchedule>(
+      `/regulatory/incentive-schedules/${encodeURIComponent(scheduleId)}/review`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+    ),
+  calculateIncentive: (shipmentId: string, payload: IncentiveCalculationRequest) =>
+    request<Exposure>(
+      `/shipments/${encodeURIComponent(shipmentId)}/exposures/incentives`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
       },
     ),
   listExposures: (shipmentId: string) =>
     request<{ items: Exposure[] }>(
       `/shipments/${encodeURIComponent(shipmentId)}/exposures`,
+    ),
+  createPenaltyExposure: (shipmentId: string, payload: PenaltyExposureRequest) =>
+    request<Exposure>(
+      `/shipments/${encodeURIComponent(shipmentId)}/exposures`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
     ),
   getImpactGraph: (shipmentId: string) =>
     request<ImpactGraph>(
@@ -247,9 +582,10 @@ export const api = {
     )
   },
   extractDocument: (shipmentId: string, documentId: string) =>
-    request<unknown>(
+    request<ExtractionResult>(
       `/shipments/${encodeURIComponent(shipmentId)}/documents/${encodeURIComponent(documentId)}/extract`,
       { method: 'POST' },
+      30000,
     ),
   resolveAmendment: (
     shipmentId: string,
@@ -257,7 +593,7 @@ export const api = {
     decision: 'confirm_supersession' | 'reject_supersession' | 'needs_review',
     reviewerNote?: string,
   ) =>
-    request<unknown>(
+    request<AmendmentResolution>(
       `/shipments/${encodeURIComponent(shipmentId)}/amendments/${encodeURIComponent(amendmentId)}/resolve`,
       {
         method: 'POST',

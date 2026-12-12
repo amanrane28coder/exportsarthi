@@ -1,0 +1,275 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "ExportSarthi System Architecture",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "output": ".archify/architecture-exportsarthi-system-20261213-004000/exportsarthi-system.html",
+    "repository": {
+      "url": "https://github.com/amanrane28coder/exportsarthi",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "2ffe2c02428eef2d6f5fee0e93b0d1fbdb20ad2f"
+    }
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "operator",
+      "type": "external",
+      "label": "Exporter / operator",
+      "sublabel": "Shipment inputs and human review",
+      "sources": [
+        {
+          "path": "frontend/src/App.tsx",
+          "line": 206,
+          "end_line": 256
+        }
+      ]
+    },
+    {
+      "id": "workspace",
+      "type": "frontend",
+      "label": "React workspace",
+      "sublabel": "Vite · React Query · module panels",
+      "sources": [
+        {
+          "path": "frontend/src/main.tsx",
+          "line": 1,
+          "end_line": 23
+        },
+        {
+          "path": "frontend/src/App.tsx",
+          "line": 41,
+          "end_line": 58
+        }
+      ]
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "FastAPI API",
+      "sublabel": "OpenAPI 0.2.0 · /api/v1",
+      "sources": [
+        {
+          "path": "backend/app/main.py",
+          "line": 62,
+          "end_line": 78
+        }
+      ]
+    },
+    {
+      "id": "backend",
+      "type": "backend",
+      "label": "FastAPI and domain services",
+      "sublabel": "Vachan · operations · Tithi · finance",
+      "sources": [
+        {
+          "path": "backend/app/main.py",
+          "line": 53,
+          "end_line": 71
+        },
+        {
+          "path": "backend/app/main.py",
+          "line": 81,
+          "end_line": 180
+        },
+        {
+          "path": "backend/app/ai/factory.py",
+          "line": 11,
+          "end_line": 27
+        }
+      ]
+    },
+    {
+      "id": "repository",
+      "type": "backend",
+      "label": "Shipment repository",
+      "sublabel": "Selects demo or live persistence",
+      "sources": [
+        {
+          "path": "backend/app/persistence.py",
+          "line": 937,
+          "end_line": 957
+        }
+      ]
+    },
+    {
+      "id": "memory",
+      "type": "database",
+      "label": "In-memory repository",
+      "sublabel": "DEMO_MODE=true · process memory",
+      "sources": [
+        {
+          "path": "backend/app/config.py",
+          "line": 6,
+          "end_line": 18
+        },
+        {
+          "path": "backend/app/repository.py",
+          "line": 81,
+          "end_line": 101
+        }
+      ]
+    },
+    {
+      "id": "postgres",
+      "type": "database",
+      "label": "Supabase PostgreSQL",
+      "sublabel": "SQLAlchemy · DEMO_MODE=false",
+      "sources": [
+        {
+          "path": "backend/app/persistence.py",
+          "line": 186,
+          "end_line": 205
+        },
+        {
+          "path": "backend/app/persistence.py",
+          "line": 937,
+          "end_line": 957
+        }
+      ]
+    },
+    {
+      "id": "storage",
+      "type": "cloud",
+      "label": "Private document Storage",
+      "sublabel": "Original document bytes · live mode",
+      "sources": [
+        {
+          "path": "backend/app/storage.py",
+          "line": 19,
+          "end_line": 43
+        },
+        {
+          "path": "backend/app/persistence.py",
+          "line": 944,
+          "end_line": 957
+        }
+      ]
+    },
+    {
+      "id": "operations_store",
+      "type": "database",
+      "label": "Operations record store",
+      "sublabel": "Optional JSON file · memory by default",
+      "sources": [
+        {
+          "path": "backend/app/modules/operations/store.py",
+          "line": 15,
+          "end_line": 31
+        }
+      ]
+    },
+    {
+      "id": "nvidia",
+      "type": "external",
+      "label": "NVIDIA inference APIs",
+      "sublabel": "Optional document parsing and extraction",
+      "sources": [
+        {
+          "path": "backend/app/ai/nvidia.py",
+          "line": 19,
+          "end_line": 21
+        },
+        {
+          "path": "backend/app/ai/nvidia.py",
+          "line": 158,
+          "end_line": 170
+        },
+        {
+          "path": "backend/app/ai/nvidia.py",
+          "line": 281,
+          "end_line": 314
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "operator-workspace",
+      "from": "operator",
+      "to": "workspace",
+      "label": "Shipment inputs and review"
+    },
+    {
+      "id": "workspace-api",
+      "from": "workspace",
+      "to": "api",
+      "label": "HTTP JSON / multipart"
+    },
+    {
+      "id": "api-backend",
+      "from": "api",
+      "to": "backend",
+      "label": "Module routes and evaluations"
+    },
+    {
+      "id": "api-repository",
+      "from": "backend",
+      "to": "repository",
+      "label": "Shipment and evidence records"
+    },
+    {
+      "id": "evaluation-repository",
+      "from": "backend",
+      "to": "repository",
+      "label": "Read and persist shipment state"
+    },
+    {
+      "id": "repository-memory",
+      "from": "repository",
+      "to": "memory",
+      "label": "DEMO_MODE=true",
+      "variant": "dashed"
+    },
+    {
+      "id": "repository-postgres",
+      "from": "repository",
+      "to": "postgres",
+      "label": "DEMO_MODE=false",
+      "variant": "dashed"
+    },
+    {
+      "id": "backend-storage",
+      "from": "backend",
+      "to": "storage",
+      "label": "Upload / retrieve originals",
+      "variant": "dashed"
+    },
+    {
+      "id": "modules-operations-store",
+      "from": "backend",
+      "to": "operations_store",
+      "label": "Operational records and events"
+    },
+    {
+      "id": "backend-nvidia",
+      "from": "backend",
+      "to": "nvidia",
+      "label": "Optional · AI_PROVIDER=nvidia",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Persistence boundary",
+      "items": [
+        "Core shipment records use process memory by default; PostgreSQL and private Storage require DEMO_MODE=false.",
+        "Operational records use an optional JSON file or process memory; they are not shown writing to Supabase."
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Extraction boundary",
+      "items": [
+        "NVIDIA is optional. With AI_PROVIDER=none or provider errors, deterministic clause proposals remain available.",
+        "AI proposals are source-verified and remain reviewable; the backend owns final evaluations."
+      ]
+    }
+  ]
+}

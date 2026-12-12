@@ -12,10 +12,17 @@ from app.models import (
     ExtractedFact,
     FinancialExposure,
     FulfilmentReview,
+    IncentiveSchedule,
     Obligation,
+    RegulatorySource,
     Shipment,
     SourceReference,
     StatutoryRule,
+)
+from app.modules.regulatory_finance.catalog import (
+    initial_incentive_schedules,
+    initial_tithi_rules,
+    regulatory_sources,
 )
 
 
@@ -28,6 +35,12 @@ class Repository(Protocol):
     def add_document(self, shipment_id: UUID, document: Document) -> Document: ...
     def add_document_with_content(self, shipment_id: UUID, document: Document, content: bytes) -> Document: ...
     def list_documents(self, shipment_id: UUID) -> list[Document]: ...
+    def update_document_processing_status(
+        self,
+        shipment_id: UUID,
+        document_id: UUID,
+        status: str,
+    ) -> Document | None: ...
     def store_document_content(self, document_id: UUID, content: bytes) -> None: ...
     def get_document_content(self, document_id: UUID) -> bytes | None: ...
     def add_extracted_fact(self, shipment_id: UUID, fact: ExtractedFact) -> ExtractedFact: ...
@@ -41,12 +54,22 @@ class Repository(Protocol):
     def add_amendment(self, shipment_id: UUID, amendment: Amendment) -> Amendment: ...
     def list_amendments(self, shipment_id: UUID) -> list[Amendment]: ...
     def get_amendment(self, shipment_id: UUID, amendment_id: UUID) -> Amendment | None: ...
-    def update_amendment(self, shipment_id: UUID, amendment: Amendment) -> Amendment: ...
+    def update_amendment(
+        self,
+        shipment_id: UUID,
+        amendment: Amendment,
+        reviewer_note: str | None = None,
+    ) -> Amendment: ...
     def set_obligation_status(self, shipment_id: UUID, obligation_id: UUID, status: str) -> Obligation | None: ...
     def set_feasibility(self, shipment_id: UUID, result: dict) -> dict: ...
     def get_feasibility(self, shipment_id: UUID) -> dict | None: ...
     def add_statutory_rule(self, rule: StatutoryRule) -> StatutoryRule: ...
     def list_statutory_rules(self) -> list[StatutoryRule]: ...
+    def get_statutory_rule(self, rule_id: str) -> StatutoryRule | None: ...
+    def list_regulatory_sources(self) -> list[RegulatorySource]: ...
+    def add_incentive_schedule(self, schedule: IncentiveSchedule) -> IncentiveSchedule: ...
+    def update_incentive_schedule(self, schedule: IncentiveSchedule) -> IncentiveSchedule: ...
+    def list_incentive_schedules(self) -> list[IncentiveSchedule]: ...
     def add_exposure(self, shipment_id: UUID, exposure: FinancialExposure) -> FinancialExposure: ...
     def list_exposures(self, shipment_id: UUID) -> list[FinancialExposure]: ...
     def record_audit_event(self, shipment_id: UUID | None, event_type: str, previous_value: Any = None, new_value: Any = None, actor: str = "service") -> AuditEvent: ...
@@ -64,7 +87,15 @@ class InMemoryRepository:
         self.evaluations: dict[UUID, list[Evaluation]] = {}
         self.amendments: dict[UUID, list[Amendment]] = {}
         self.feasibility: dict[UUID, dict] = {}
-        self.statutory_rules: dict[str, StatutoryRule] = {}
+        self.statutory_rules: dict[str, StatutoryRule] = {
+            rule.id: rule for rule in initial_tithi_rules()
+        }
+        self.regulatory_sources: dict[str, RegulatorySource] = {
+            source.id: source for source in regulatory_sources()
+        }
+        self.incentive_schedules: dict[str, IncentiveSchedule] = {
+            schedule.id: schedule for schedule in initial_incentive_schedules()
+        }
         self.exposures: dict[UUID, list[FinancialExposure]] = {}
         self.extracted_facts: dict[UUID, list[ExtractedFact]] = {}
         self.audit_events: dict[UUID | None, list[AuditEvent]] = {}
@@ -158,6 +189,32 @@ class InMemoryRepository:
 
     def list_documents(self, shipment_id: UUID) -> list[Document]:
         return list(self.documents.get(shipment_id, []))
+
+    def update_document_processing_status(
+        self,
+        shipment_id: UUID,
+        document_id: UUID,
+        status: str,
+    ) -> Document | None:
+        documents = self.documents.get(shipment_id, [])
+        for index, document in enumerate(documents):
+            if document.id == document_id:
+                updated = document.model_copy(update={"processing_status": status})
+                documents[index] = updated
+                self.record_audit_event(
+                    shipment_id,
+                    "document_processing_status_changed",
+                    previous_value={
+                        "document_id": str(document_id),
+                        "processing_status": document.processing_status,
+                    },
+                    new_value={
+                        "document_id": str(document_id),
+                        "processing_status": status,
+                    },
+                )
+                return updated
+        return None
 
     def store_document_content(self, document_id: UUID, content: bytes) -> None:
         self.document_contents[document_id] = content
@@ -256,7 +313,12 @@ class InMemoryRepository:
             None,
         )
 
-    def update_amendment(self, shipment_id: UUID, amendment: Amendment) -> Amendment:
+    def update_amendment(
+        self,
+        shipment_id: UUID,
+        amendment: Amendment,
+        reviewer_note: str | None = None,
+    ) -> Amendment:
         values = self.amendments.get(shipment_id, [])
         for index, current in enumerate(values):
             if current.id == amendment.id:
@@ -266,7 +328,10 @@ class InMemoryRepository:
                     shipment_id,
                     "amendment_resolved",
                     previous_value=previous.model_dump(mode="json"),
-                    new_value=amendment.model_dump(mode="json"),
+                    new_value={
+                        **amendment.model_dump(mode="json"),
+                        "reviewer_note": reviewer_note,
+                    },
                 )
                 break
         return amendment
@@ -312,6 +377,40 @@ class InMemoryRepository:
 
     def list_statutory_rules(self) -> list[StatutoryRule]:
         return list(self.statutory_rules.values())
+
+    def get_statutory_rule(self, rule_id: str) -> StatutoryRule | None:
+        return self.statutory_rules.get(rule_id)
+
+    def list_regulatory_sources(self) -> list[RegulatorySource]:
+        return list(self.regulatory_sources.values())
+
+    def add_incentive_schedule(self, schedule: IncentiveSchedule) -> IncentiveSchedule:
+        if schedule.id in self.incentive_schedules:
+            raise ValueError(f"Incentive schedule {schedule.id} already exists")
+        self.incentive_schedules[schedule.id] = schedule
+        self.record_audit_event(
+            None,
+            "incentive_schedule_imported",
+            new_value=schedule.model_dump(mode="json"),
+        )
+        return schedule
+
+    def list_incentive_schedules(self) -> list[IncentiveSchedule]:
+        return list(self.incentive_schedules.values())
+
+    def update_incentive_schedule(self, schedule: IncentiveSchedule) -> IncentiveSchedule:
+        previous = self.incentive_schedules.get(schedule.id)
+        if previous is None:
+            raise KeyError(schedule.id)
+        self.incentive_schedules[schedule.id] = schedule
+        self.record_audit_event(
+            None,
+            "incentive_schedule_reviewed",
+            previous_value=previous.model_dump(mode="json"),
+            new_value=schedule.model_dump(mode="json"),
+            actor=schedule.reviewer_id or "service",
+        )
+        return schedule
 
     def add_exposure(self, shipment_id: UUID, exposure: FinancialExposure) -> FinancialExposure:
         self.exposures.setdefault(shipment_id, []).append(exposure)

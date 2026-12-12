@@ -36,11 +36,14 @@ from app.models import (
     ExtractedFact,
     FinancialExposure,
     FulfilmentReview,
+    IncentiveSchedule,
     Obligation,
+    RegulatorySource,
     Shipment,
     SourceReference,
     StatutoryRule,
 )
+from app.document_formats import UPLOAD_MIME_EXTENSIONS
 from app.repository import InMemoryRepository
 from app.storage import DocumentStorageError, ObjectStorage, SupabaseDocumentStorage
 
@@ -102,15 +105,36 @@ statutory_rules = Table(
     Column("id", String, primary_key=True),
     Column("rule_name", String, nullable=False),
     Column("jurisdiction", String, nullable=False),
+    Column("rule_family_id", String),
+    Column("version_number", Integer, nullable=False, default=1),
+    Column("previous_version_id", String),
+    Column("supersedes_rule_id", String),
     Column("hs_code_scope", json_type, nullable=False),
     Column("destination_scope", json_type, nullable=False),
-    Column("effective_from", Date, nullable=False),
+    Column("publication_date", Date),
+    Column("effective_from", Date),
     Column("effective_to", Date),
     Column("source_url", Text, nullable=False),
     Column("notification_reference", Text, nullable=False),
     Column("verified_on", Date, nullable=False),
     Column("rule_definition", json_type, nullable=False),
     Column("source_status", String, nullable=False),
+    Column("review_status", String, nullable=False, default="proposed"),
+    Column("reviewer_id", String),
+    Column("conditions", json_type, nullable=False, default=list),
+)
+regulatory_sources = Table(
+    "regulatory_sources",
+    metadata,
+    Column("id", String, primary_key=True),
+    Column("source_json", json_type, nullable=False),
+)
+incentive_schedules = Table(
+    "incentive_schedules",
+    metadata,
+    Column("id", String, primary_key=True),
+    Column("scheme", String, nullable=False),
+    Column("schedule_json", json_type, nullable=False),
 )
 financial_exposures = Table(
     "financial_exposures",
@@ -376,12 +400,7 @@ class PostgresRepository:
         document: Document,
         content: bytes,
     ) -> Document:
-        extension = {
-            "text/plain": ".txt",
-            "text/csv": ".csv",
-            "message/rfc822": ".eml",
-            "application/pdf": ".pdf",
-        }.get(document.mime_type)
+        extension = UPLOAD_MIME_EXTENSIONS.get(document.mime_type or "")
         if extension is None:
             raise ValueError("Unsupported document MIME type")
         object_key = str(PurePosixPath(
@@ -438,6 +457,47 @@ class PostgresRepository:
                     source_reference_count=count,
                 ))
         return result
+
+    def update_document_processing_status(
+        self,
+        shipment_id: UUID,
+        document_id: UUID,
+        status: str,
+    ) -> Document | None:
+        with self.transaction():
+            previous = next(
+                (
+                    document
+                    for document in self.list_documents(shipment_id)
+                    if document.id == document_id
+                ),
+                None,
+            )
+            if previous is None:
+                return None
+            with self._connection(write=True) as connection:
+                connection.execute(
+                    update(documents)
+                    .where(
+                        documents.c.shipment_id == shipment_id,
+                        documents.c.id == document_id,
+                    )
+                    .values(processing_status=status)
+                )
+                self._record_event(
+                    connection,
+                    shipment_id,
+                    "document_processing_status_changed",
+                    previous_value={
+                        "document_id": str(document_id),
+                        "processing_status": previous.processing_status,
+                    },
+                    new_value={
+                        "document_id": str(document_id),
+                        "processing_status": status,
+                    },
+                )
+            return previous.model_copy(update={"processing_status": status})
 
     def store_document_content(self, document_id: UUID, content: bytes) -> None:
         row = self._document_storage_row(document_id)
@@ -647,7 +707,12 @@ class PostgresRepository:
             ).first()
         return Amendment.model_validate(row[0]) if row else None
 
-    def update_amendment(self, shipment_id: UUID, amendment: Amendment) -> Amendment:
+    def update_amendment(
+        self,
+        shipment_id: UUID,
+        amendment: Amendment,
+        reviewer_note: str | None = None,
+    ) -> Amendment:
         with self.transaction():
             previous = self.get_amendment(shipment_id, amendment.id)
             if previous is None:
@@ -664,7 +729,7 @@ class PostgresRepository:
                     shipment_id,
                     "amendment_resolved",
                     previous_value=previous.model_dump(mode="json"),
-                    new_value=value,
+                    new_value={**value, "reviewer_note": reviewer_note},
                 )
         return amendment
 
@@ -721,8 +786,13 @@ class PostgresRepository:
                 "id": rule.id,
                 "rule_name": rule.rule_name,
                 "jurisdiction": rule.jurisdiction,
+                "rule_family_id": rule.rule_family_id,
+                "version_number": rule.version_number,
+                "previous_version_id": rule.previous_version_id,
+                "supersedes_rule_id": rule.supersedes_rule_id,
                 "hs_code_scope": rule.hs_code_scope,
                 "destination_scope": rule.destination_scope,
+                "publication_date": rule.publication_date,
                 "effective_from": rule.effective_from,
                 "effective_to": rule.effective_to,
                 "source_url": str(rule.source_url),
@@ -730,6 +800,9 @@ class PostgresRepository:
                 "verified_on": rule.verified_on,
                 "rule_definition": value,
                 "source_status": rule.source_status,
+                "review_status": rule.review_status,
+                "reviewer_id": rule.reviewer_id,
+                "conditions": rule.conditions,
             }
             with self._connection(write=True) as connection:
                 if previous:
@@ -755,6 +828,70 @@ class PostgresRepository:
                 select(statutory_rules.c.rule_definition)
             ).all()
         return [StatutoryRule.model_validate(row[0]) for row in rows]
+
+    def get_statutory_rule(self, rule_id: str) -> StatutoryRule | None:
+        with self._connection() as connection:
+            row = connection.execute(
+                select(statutory_rules.c.rule_definition).where(statutory_rules.c.id == rule_id)
+            ).first()
+        return StatutoryRule.model_validate(row[0]) if row else None
+
+    def list_regulatory_sources(self) -> list[RegulatorySource]:
+        with self._connection() as connection:
+            rows = connection.execute(
+                select(regulatory_sources.c.source_json).order_by(regulatory_sources.c.id)
+            ).all()
+        return [RegulatorySource.model_validate(row[0]) for row in rows]
+
+    def add_incentive_schedule(self, schedule: IncentiveSchedule) -> IncentiveSchedule:
+        value = schedule.model_dump(mode="json")
+        with self._connection(write=True) as connection:
+            connection.execute(insert(incentive_schedules).values(
+                id=schedule.id,
+                scheme=schedule.scheme,
+                schedule_json=value,
+            ))
+            self._record_event(
+                connection,
+                None,
+                "incentive_schedule_imported",
+                new_value=value,
+            )
+        return schedule
+
+    def update_incentive_schedule(self, schedule: IncentiveSchedule) -> IncentiveSchedule:
+        value = schedule.model_dump(mode="json")
+        with self.transaction():
+            with self._connection() as connection:
+                previous = connection.execute(
+                    select(incentive_schedules.c.schedule_json).where(
+                        incentive_schedules.c.id == schedule.id
+                    )
+                ).first()
+            if previous is None:
+                raise KeyError(schedule.id)
+            with self._connection(write=True) as connection:
+                connection.execute(
+                    update(incentive_schedules)
+                    .where(incentive_schedules.c.id == schedule.id)
+                    .values(scheme=schedule.scheme, schedule_json=value)
+                )
+                self._record_event(
+                    connection,
+                    None,
+                    "incentive_schedule_reviewed",
+                    previous_value=previous[0],
+                    new_value=value,
+                    actor=schedule.reviewer_id or "service",
+                )
+        return schedule
+
+    def list_incentive_schedules(self) -> list[IncentiveSchedule]:
+        with self._connection() as connection:
+            rows = connection.execute(
+                select(incentive_schedules.c.schedule_json)
+            ).all()
+        return [IncentiveSchedule.model_validate(row[0]) for row in rows]
 
     def add_exposure(self, shipment_id: UUID, exposure: FinancialExposure) -> FinancialExposure:
         value = exposure.model_dump(mode="json")

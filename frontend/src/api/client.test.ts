@@ -58,7 +58,7 @@ describe('ExportSarthi API client', () => {
     )
   })
 
-  it('posts source-grounded fulfilment evidence and dated evaluation to contract 0.1.8', async () => {
+  it('posts source-grounded fulfilment evidence and dated evaluation to contract 0.2.0', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({
         id: 'obl-1',
@@ -102,7 +102,7 @@ describe('ExportSarthi API client', () => {
     )
   })
 
-  it('exposes all remaining 0.1.8 workspace module paths', async () => {
+  it('exposes all remaining 0.2.0 workspace module paths', async () => {
     const fetchMock = vi.fn().mockImplementation(async () =>
       new Response(JSON.stringify({ items: [] }), {
         status: 200,
@@ -142,5 +142,120 @@ describe('ExportSarthi API client', () => {
     expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: 'POST' })
     expect(fetchMock.mock.calls[1][0]).toContain('/documents/doc-1/extract')
     expect(fetchMock.mock.calls[2][0]).toContain('/amendments/amd-1/resolve')
+  })
+
+  it('reports both persistence health states and submits feasibility and exposure inputs', async () => {
+    const fetchMock = vi.fn().mockImplementation(async () =>
+      new Response(JSON.stringify({
+        status: 'ok',
+        service: 'exportsarthi',
+        version: '0.2.0',
+        database: 'connected',
+        storage: 'not_configured',
+      }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const health = await api.health()
+    await api.setFeasibilityPlan('ship-1', {
+      planning_date: '2026-12-01',
+      deadline: '2026-12-20',
+      tasks: [{
+        id: 'packing',
+        name: 'Pack shipment',
+        duration_days: 2,
+        provenance: 'USER_INPUT',
+        depends_on: [],
+      }],
+    })
+    await api.createPenaltyExposure('ship-1', {
+      obligation_id: 'obl-1',
+      delay_days: 3,
+    })
+
+    expect(fetchMock.mock.calls[0][0]).toContain('/health')
+    expect(health.storage).toBe('not_configured')
+    expect(fetchMock.mock.calls[1][1]).toMatchObject({
+      method: 'PUT',
+      body: JSON.stringify({
+        planning_date: '2026-12-01',
+        deadline: '2026-12-20',
+        tasks: [{
+          id: 'packing',
+          name: 'Pack shipment',
+          duration_days: 2,
+          provenance: 'USER_INPUT',
+          depends_on: [],
+        }],
+      }),
+    })
+    expect(fetchMock.mock.calls[2][1]).toMatchObject({
+      method: 'POST',
+      body: JSON.stringify({ obligation_id: 'obl-1', delay_days: 3 }),
+    })
+  })
+
+  it('uses the 0.2.0 regulatory review and incentive calculation routes', async () => {
+    const fetchMock = vi.fn().mockImplementation(async () =>
+      new Response(JSON.stringify({ items: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    await api.listRegulatorySources()
+    await api.listRegulatoryRules()
+    await api.listRegulatoryRuleVersions('rule/1')
+    await api.reviewRegulatoryRule('rule/1', {
+      decision: 'approve',
+      reviewer_id: 'reviewer-1',
+      source_verified: true,
+      effective_from: '2026-10-01',
+    })
+    await api.listIncentiveSchedules()
+    await api.reviewIncentiveSchedule('schedule-1', {
+      decision: 'approve',
+      reviewer_id: 'reviewer-1',
+      source_verified: true,
+    })
+    await api.calculateIncentive('ship-1', {
+      scheme: 'RoDTEP',
+      event_date: '2026-12-01',
+      export_type: 'DTA',
+      fob_value_inr: '100000',
+      quantity_kg: '10',
+      other_schemes: [],
+    })
+    await api.createPenaltyExposure('ship-1', {
+      obligation_id: 'obl-1',
+      delay_days: 4,
+      terms: {
+        penalty_type: 'daily_percentage',
+        currency: 'USD',
+        base: 'contract_value',
+        rate_percent_per_day: '1',
+        reviewer_id: 'reviewer-1',
+      },
+    })
+
+    expect(fetchMock).toHaveBeenCalledTimes(8)
+    expect(fetchMock.mock.calls[0][0]).toContain('/regulatory/sources')
+    expect(fetchMock.mock.calls[1][0]).toContain('/regulatory/rules')
+    expect(fetchMock.mock.calls[2][0]).toContain('/regulatory/rules/rule%2F1/versions')
+    expect(fetchMock.mock.calls[3][1]).toMatchObject({
+      method: 'POST',
+      body: JSON.stringify({
+        decision: 'approve',
+        reviewer_id: 'reviewer-1',
+        source_verified: true,
+        effective_from: '2026-10-01',
+      }),
+    })
+    expect(fetchMock.mock.calls[6][0]).toContain('/shipments/ship-1/exposures/incentives')
+    expect(fetchMock.mock.calls[7][1]).toMatchObject({ method: 'POST' })
   })
 })

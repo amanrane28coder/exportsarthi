@@ -1,0 +1,360 @@
+openapi: 3.1.0
+info:
+  title: ExportSarthi Vachan and Amendment Intelligence Module
+  version: 0.1.9
+  description: Additive module contract for source-grounded document intelligence and human amendment review.
+servers:
+  - url: http://localhost:8000/api/v1
+paths:
+  /shipments/{shipment_id}/vachan/documents:
+    parameters:
+      - $ref: "#/components/parameters/ShipmentId"
+    post:
+      operationId: uploadVachanDocument
+      summary: Validate and retain an original document in private storage
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, document_type]
+              properties:
+                file: {type: string, format: binary}
+                document_type:
+                  type: string
+                  enum: [purchase_order, buyer_email, specification, invoice, packing_list, supplier_invoice, certificate, shipping_instruction, other]
+                sender: {type: string, maxLength: 320}
+                received_at: {type: string, format: date-time}
+                predecessor_document_id: {type: string, format: uuid}
+                attachment_of_document_id: {type: string, format: uuid}
+      responses:
+        "201":
+          description: Document stored and processing record created
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/UploadResponse"}
+        "200":
+          description: An identical document was already stored for this shipment
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/UploadResponse"}
+        "404": {description: Shipment or related document not found}
+        "413": {description: Upload exceeds configured file-size limit}
+        "415": {description: Unsupported extension or media type}
+        "422": {description: Media type, file signature, or document content is invalid}
+        "503": {description: Private Storage is unavailable}
+    get:
+      operationId: listVachanDocuments
+      summary: List Vachan documents and processing state
+      responses:
+        "200":
+          description: Shipment documents and processing state
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: "#/components/schemas/DocumentStatus"}
+        "404": {description: Shipment not found}
+  /shipments/{shipment_id}/vachan/documents/{document_id}/extract:
+    parameters:
+      - $ref: "#/components/parameters/ShipmentId"
+      - $ref: "#/components/parameters/DocumentId"
+    post:
+      operationId: extractVachanDocument
+      summary: Parse, propose, and source-verify facts and obligations
+      responses:
+        "200":
+          description: Extraction proposals with verified source locations
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ExtractionResponse"}
+        "404": {description: Shipment or document not found}
+        "409": {description: The same document is already being processed}
+        "422": {description: The stored document cannot be parsed}
+        "502": {description: NVIDIA returned invalid or rejected output}
+        "503": {description: NVIDIA or private Storage is temporarily unavailable}
+  /shipments/{shipment_id}/vachan/documents/{document_id}/processing:
+    parameters:
+      - $ref: "#/components/parameters/ShipmentId"
+      - $ref: "#/components/parameters/DocumentId"
+    get:
+      operationId: getVachanProcessingStatus
+      responses:
+        "200":
+          description: Processing state and retry count
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ProcessingStatus"}
+        "404": {description: Shipment or document not found}
+  /shipments/{shipment_id}/vachan/facts:
+    parameters:
+      - $ref: "#/components/parameters/ShipmentId"
+    get:
+      operationId: listVachanFacts
+      responses:
+        "200":
+          description: Canonical proposed facts; source locations are included in each extraction result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: "#/components/schemas/ExtractedFact"}
+  /shipments/{shipment_id}/vachan/obligations:
+    parameters:
+      - $ref: "#/components/parameters/ShipmentId"
+    get:
+      operationId: listVachanObligations
+      responses:
+        "200":
+          description: Buyer obligations retained in the canonical obligation repository
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: "#/components/schemas/Obligation"}
+  /shipments/{shipment_id}/vachan/obligations/{obligation_id}/decision:
+    parameters:
+      - $ref: "#/components/parameters/ShipmentId"
+      - name: obligation_id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    patch:
+      operationId: decideVachanObligation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: {type: string, enum: [confirm, reject]}
+                reviewer_note: {type: string, maxLength: 2000}
+      responses:
+        "200":
+          description: Human-reviewed canonical obligation
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Obligation"}
+        "404": {description: Shipment or obligation not found}
+        "409": {description: Obligation is not a proposed item}
+  /shipments/{shipment_id}/vachan/amendments/history:
+    parameters:
+      - $ref: "#/components/parameters/ShipmentId"
+    get:
+      operationId: getVachanAmendmentHistory
+      responses:
+        "200":
+          description: Full document version chain, canonical amendments, and append-only decisions
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AmendmentHistory"}
+  /shipments/{shipment_id}/vachan/amendments/{amendment_id}/resolve:
+    parameters:
+      - $ref: "#/components/parameters/ShipmentId"
+      - name: amendment_id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      operationId: resolveVachanAmendment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision:
+                  type: string
+                  enum: [confirm_supersession, reject_supersession, needs_review]
+                reviewer_note: {type: string, maxLength: 2000}
+      responses:
+        "200":
+          description: Explicit human resolution; confirmed changes require downstream re-evaluation
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AmendmentResolution"}
+        "404": {description: Shipment or amendment not found}
+        "409": {description: Supersession candidate is ambiguous or already resolved}
+components:
+  parameters:
+    ShipmentId:
+      name: shipment_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    DocumentId:
+      name: document_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+  schemas:
+    Document:
+      type: object
+      required: [id, document_type, filename, processing_status, uploaded_at]
+      properties:
+        id: {type: string, format: uuid}
+        document_type: {type: string}
+        filename: {type: string}
+        mime_type: {type: [string, "null"]}
+        processing_status: {type: string}
+        uploaded_at: {type: string, format: date-time}
+        source_reference_count: {type: integer, minimum: 0}
+    DocumentStatus:
+      type: object
+      required: [document, status, attempt_count]
+      properties:
+        document: {$ref: "#/components/schemas/Document"}
+        status: {type: string}
+        attempt_count: {type: integer, minimum: 0}
+        error: {type: [string, "null"]}
+    UploadResponse:
+      type: object
+      required: [document, sha256, duplicate, relationship_status]
+      properties:
+        document: {$ref: "#/components/schemas/Document"}
+        sha256: {type: string, pattern: "^[a-f0-9]{64}$"}
+        duplicate: {type: boolean}
+        predecessor_document_id: {type: [string, "null"], format: uuid}
+        relationship_status: {type: string, enum: [explicit, inferred, unlinked]}
+    SourceReference:
+      type: object
+      required: [document_id, quoted_text]
+      properties:
+        document_id: {type: string, format: uuid}
+        page_number: {type: [integer, "null"], minimum: 1}
+        start_character: {type: [integer, "null"], minimum: 0}
+        end_character: {type: [integer, "null"], minimum: 0}
+        quoted_text: {type: string}
+        normalized_bbox: {type: [array, "null"], items: {type: number}}
+    EvidenceLocation:
+      type: object
+      properties:
+        page_number: {type: [integer, "null"], minimum: 1}
+        start_character: {type: [integer, "null"], minimum: 0}
+        end_character: {type: [integer, "null"], minimum: 0}
+        cell_reference: {type: [string, "null"]}
+        location_label: {type: [string, "null"]}
+    ExtractedFact:
+      type: object
+      required: [id, field_name, confidence, verification_status, source]
+      properties:
+        id: {type: string, format: uuid}
+        field_name: {type: string}
+        proposed_value: {}
+        normalized_value: {}
+        confidence: {type: number, minimum: 0, maximum: 1}
+        verification_status: {type: string}
+        source: {$ref: "#/components/schemas/SourceReference"}
+    Obligation:
+      type: object
+      required: [id, obligation_type, requirement, severity, source, confirmation_status]
+      properties:
+        id: {type: string, format: uuid}
+        obligation_type: {type: string}
+        requirement: {type: string}
+        severity: {type: string}
+        source: {$ref: "#/components/schemas/SourceReference"}
+        confirmation_status: {type: string}
+        fulfilment_status: {type: string}
+    ExtractionResponse:
+      type: object
+      required: [document_id, status, facts, candidate_obligations, warnings, attempt_count, evidence_locations]
+      properties:
+        document_id: {type: string, format: uuid}
+        status: {type: string, enum: [extracted, needs_review, unsupported_format]}
+        facts:
+          type: array
+          items: {$ref: "#/components/schemas/ExtractedFact"}
+        candidate_obligations:
+          type: array
+          items: {$ref: "#/components/schemas/Obligation"}
+        warnings: {type: array, items: {type: string}}
+        attempt_count: {type: integer, minimum: 0}
+        evidence_locations:
+          type: object
+          additionalProperties: {$ref: "#/components/schemas/EvidenceLocation"}
+        amendment: {anyOf: [{$ref: "#/components/schemas/Amendment"}, {type: "null"}]}
+    ProcessingStatus:
+      type: object
+      required: [document_id, status, attempt_count]
+      properties:
+        document_id: {type: string, format: uuid}
+        status: {type: string}
+        attempt_count: {type: integer, minimum: 0}
+        error: {type: [string, "null"]}
+    Amendment:
+      type: object
+      required: [id, source_document_id, received_at, changed_fields, resolution_status]
+      properties:
+        id: {type: string, format: uuid}
+        source_document_id: {type: string, format: uuid}
+        received_at: {type: string, format: date-time}
+        changed_fields: {type: array, items: {type: object}}
+        candidate_supersession: {type: [string, "null"], format: uuid}
+        confirmed_supersession: {type: [string, "null"], format: uuid}
+        resolution_status:
+          type: string
+          enum: [proposed, confirmed, rejected, needs_review]
+    DocumentVersion:
+      type: object
+      required: [document_id, shipment_id, document_type, attachment_names, received_at, received_at_source, relationship_status, created_at]
+      properties:
+        document_id: {type: string, format: uuid}
+        shipment_id: {type: string, format: uuid}
+        document_type: {type: string}
+        predecessor_document_id: {type: [string, "null"], format: uuid}
+        attachment_of_document_id: {type: [string, "null"], format: uuid}
+        sender: {type: [string, "null"]}
+        attachment_names: {type: array, items: {type: string}}
+        received_at: {type: string, format: date-time}
+        received_at_source: {type: string, enum: [user_input, email_header, upload_time]}
+        message_id: {type: [string, "null"]}
+        subject: {type: [string, "null"]}
+        relationship_status: {type: string, enum: [explicit, inferred, unlinked]}
+        created_at: {type: string, format: date-time}
+    AmendmentDecision:
+      type: object
+      required: [id, amendment_id, shipment_id, decision, actor, decided_at]
+      properties:
+        id: {type: string, format: uuid}
+        amendment_id: {type: string, format: uuid}
+        shipment_id: {type: string, format: uuid}
+        decision: {type: string, enum: [confirm_supersession, reject_supersession, needs_review]}
+        reviewer_note: {type: [string, "null"]}
+        actor: {type: string}
+        decided_at: {type: string, format: date-time}
+    AmendmentHistory:
+      type: object
+      required: [versions, amendments, decisions]
+      properties:
+        versions:
+          type: array
+          items: {$ref: "#/components/schemas/DocumentVersion"}
+        amendments:
+          type: array
+          items: {$ref: "#/components/schemas/Amendment"}
+        decisions:
+          type: array
+          items: {$ref: "#/components/schemas/AmendmentDecision"}
+    AmendmentResolution:
+      type: object
+      required: [amendment, affected_obligation_ids, reevaluation_required]
+      properties:
+        amendment: {$ref: "#/components/schemas/Amendment"}
+        affected_obligation_ids:
+          type: array
+          items: {type: string, format: uuid}
+        reevaluation_required: {type: boolean}

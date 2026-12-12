@@ -14,6 +14,8 @@ def test_health():
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
     assert response.json()["database"] == "not_configured"
+    assert response.json()["version"] == "0.2.0"
+    assert response.json()["storage"] == "not_configured"
 
 
 def test_create_and_evaluate_shipment():
@@ -266,6 +268,100 @@ def test_upload_extract_and_decide_obligation():
     assert decision.json()["confirmation_status"] == "confirmed"
 
 
+def test_legacy_xls_upload_is_retained_without_claiming_extraction():
+    created = client.post("/api/v1/shipments", json={
+        "buyer_name": "Format Review Buyer",
+        "product_description": "garments",
+        "destination_country": "UAE",
+    })
+    shipment_id = created.json()["id"]
+    uploaded = client.post(
+        f"/api/v1/shipments/{shipment_id}/documents",
+        data={"document_type": "purchase_order"},
+        files={"file": ("order.xls", b"synthetic legacy workbook", "application/vnd.ms-excel")},
+    )
+    assert uploaded.status_code == 201
+
+    extracted = client.post(
+        f"/api/v1/shipments/{shipment_id}/documents/{uploaded.json()['id']}/extract"
+    )
+    assert extracted.status_code == 200
+    assert extracted.json()["status"] == "unsupported_format"
+    assert extracted.json()["facts"] == []
+    assert extracted.json()["candidate_obligations"] == []
+    assert "no facts were inferred" in extracted.json()["warnings"][0]
+    workspace = client.get(
+        f"/api/v1/shipments/{shipment_id}/workspace"
+    ).json()
+    document = next(
+        item for item in workspace["documents"] if item["id"] == uploaded.json()["id"]
+    )
+    assert document["processing_status"] == "needs_review"
+    assert client.get(
+        f"/api/v1/shipments/{shipment_id}/obligations"
+    ).json()["items"] == []
+
+
+def test_upload_rejects_unknown_file_types_with_supported_format_guidance():
+    created = client.post("/api/v1/shipments", json={
+        "buyer_name": "Unsupported Format Buyer",
+        "product_description": "garments",
+        "destination_country": "UAE",
+    })
+    response = client.post(
+        f"/api/v1/shipments/{created.json()['id']}/documents",
+        data={"document_type": "purchase_order"},
+        files={"file": ("unsupported.pptx", b"not supported", "application/vnd.ms-powerpoint")},
+    )
+
+    assert response.status_code == 415
+    assert response.json()["detail"]["error"] == "unsupported_document"
+    assert "TXT, CSV, EML, PDF, DOCX, XLS, and XLSX" in response.json()["detail"]["message"]
+
+
+def test_unsupported_documents_cannot_be_used_as_fulfilment_evidence():
+    created = client.post("/api/v1/shipments", json={
+        "buyer_name": "Evidence Format Buyer",
+        "product_description": "garments",
+        "destination_country": "UAE",
+    })
+    shipment_id = created.json()["id"]
+    source_upload = client.post(
+        f"/api/v1/shipments/{shipment_id}/documents",
+        data={"document_type": "purchase_order"},
+        files={
+            "file": (
+                "order.txt",
+                b"Quantity: 5,200 pieces in one lot.",
+                "text/plain",
+            )
+        },
+    )
+    obligation = client.post(
+        f"/api/v1/shipments/{shipment_id}/documents/{source_upload.json()['id']}/extract"
+    ).json()["candidate_obligations"][0]
+    client.patch(
+        f"/api/v1/shipments/{shipment_id}/obligations/{obligation['id']}/decision",
+        json={"decision": "confirm"},
+    )
+
+    uploaded = client.post(
+        f"/api/v1/shipments/{shipment_id}/documents",
+        data={"document_type": "invoice"},
+        files={"file": ("evidence.xls", b"synthetic legacy workbook", "application/vnd.ms-excel")},
+    )
+    response = client.post(
+        f"/api/v1/shipments/{shipment_id}/obligations/{obligation['id']}/fulfilment-review",
+        json={
+            "status": "satisfied",
+            "evidence_document_id": uploaded.json()["id"],
+            "quoted_text": "verified",
+        },
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"]["error"] == "evidence_extraction_unavailable"
+
+
 def test_confirmed_amendment_supersedes_only_unambiguous_prior():
     created = client.post("/api/v1/shipments", json={
         "buyer_name": "Amendment Buyer",
@@ -301,13 +397,23 @@ def test_confirmed_amendment_supersedes_only_unambiguous_prior():
         f"/api/v1/shipments/{shipment_id}/documents/{amendment_id}/extract"
     )
     assert extraction.status_code == 200
+    workspace = client.get(
+        f"/api/v1/shipments/{shipment_id}/workspace"
+    ).json()
+    amendment_document = next(
+        item for item in workspace["documents"] if item["id"] == amendment_id
+    )
+    assert amendment_document["processing_status"] == "needs_review"
     amendment = client.get(f"/api/v1/shipments/{shipment_id}/amendments").json()["items"][0]
     assert amendment["candidate_supersession"] == original_obligation["id"]
     assert amendment["resolution_status"] == "proposed"
 
     resolved = client.post(
         f"/api/v1/shipments/{shipment_id}/amendments/{amendment['id']}/resolve",
-        json={"decision": "confirm_supersession"},
+        json={
+            "decision": "confirm_supersession",
+            "reviewer_note": "Verified against the buyer's revised email.",
+        },
     )
     assert resolved.status_code == 200
     assert resolved.json()["reevaluation_required"] is True
@@ -318,6 +424,15 @@ def test_confirmed_amendment_supersedes_only_unambiguous_prior():
     assert statuses[original_obligation["id"]] == "superseded"
     replacement_id = extraction.json()["candidate_obligations"][0]["id"]
     assert statuses[replacement_id] == "confirmed"
+    audit_events = client.get(
+        f"/api/v1/shipments/{shipment_id}/audit-events"
+    ).json()["items"]
+    amendment_event = next(
+        event for event in audit_events if event["event_type"] == "amendment_resolved"
+    )
+    assert amendment_event["new_value"]["reviewer_note"] == (
+        "Verified against the buyer's revised email."
+    )
 
 
 def test_ambiguous_amendment_cannot_auto_supersede():

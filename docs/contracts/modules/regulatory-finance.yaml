@@ -1,0 +1,54 @@
+openapi: 3.1.0
+info:
+  title: ExportSarthi Regulatory and Finance Module
+  version: 0.2.0
+  description: |
+    Module view of the authoritative ExportSarthi API contract. Path items and
+    schemas reference docs/contracts/openapi.yaml; do not edit this fragment as
+    an independent API definition.
+servers:
+  - url: http://localhost:8000/api/v1
+    description: Local FastAPI development
+paths:
+  /regulatory/sources:
+    $ref: ../openapi.yaml#/paths/~1regulatory~1sources
+  /regulatory/rules:
+    $ref: ../openapi.yaml#/paths/~1regulatory~1rules
+  /regulatory/notifications/import:
+    $ref: ../openapi.yaml#/paths/~1regulatory~1notifications~1import
+  /regulatory/rules/{rule_id}/versions:
+    $ref: ../openapi.yaml#/paths/~1regulatory~1rules~1{rule_id}~1versions
+  /regulatory/rules/{rule_id}/review:
+    $ref: ../openapi.yaml#/paths/~1regulatory~1rules~1{rule_id}~1review
+  /regulatory/incentive-schedules:
+    $ref: ../openapi.yaml#/paths/~1regulatory~1incentive-schedules
+  /regulatory/incentive-schedules/{schedule_id}/review:
+    $ref: ../openapi.yaml#/paths/~1regulatory~1incentive-schedules~1{schedule_id}~1review
+  /shipments/{shipment_id}/tithi/replay:
+    $ref: ../openapi.yaml#/paths/~1shipments~1{shipment_id}~1tithi~1replay
+  /shipments/{shipment_id}/exposures:
+    $ref: ../openapi.yaml#/paths/~1shipments~1{shipment_id}~1exposures
+  /shipments/{shipment_id}/exposures/incentives:
+    $ref: ../openapi.yaml#/paths/~1shipments~1{shipment_id}~1exposures~1incentives
+components:
+  schemas:
+    StatutoryRule:
+      $ref: ../openapi.yaml#/components/schemas/StatutoryRule
+    NotificationImportRequest:
+      $ref: ../openapi.yaml#/components/schemas/NotificationImportRequest
+    RuleReviewRequest:
+      $ref: ../openapi.yaml#/components/schemas/RuleReviewRequest
+    RuleReviewResponse:
+      $ref: ../openapi.yaml#/components/schemas/RuleReviewResponse
+    IncentiveSchedule:
+      $ref: ../openapi.yaml#/components/schemas/IncentiveSchedule
+    IncentiveCalculationRequest:
+      $ref: ../openapi.yaml#/components/schemas/IncentiveCalculationRequest
+    IncentiveScheduleReviewRequest:
+      $ref: ../openapi.yaml#/components/schemas/IncentiveScheduleReviewRequest
+    PenaltyExposureRequest:
+      $ref: ../openapi.yaml#/components/schemas/PenaltyExposureRequest
+    PenaltyTerms:
+      $ref: ../openapi.yaml#/components/schemas/PenaltyTerms
+    Exposure:
+      $ref: ../openapi.yaml#/components/schemas/Exposure

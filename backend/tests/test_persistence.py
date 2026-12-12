@@ -4,7 +4,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, select, text
 from sqlalchemy.exc import IntegrityError
 
 from app.config import Settings
@@ -14,6 +14,7 @@ from app.models import (
     Evaluation,
     ExtractedFact,
     FinancialExposure,
+    IncentiveSchedule,
     Obligation,
     Shipment,
     SourceReference,
@@ -22,11 +23,19 @@ from app.models import (
 from app.persistence import (
     PersistenceConfigurationError,
     PostgresRepository,
+    audit_events,
     build_repository,
     metadata,
+    regulatory_sources as regulatory_sources_table,
 )
 from app.repository import InMemoryRepository
 from app.storage import DocumentStorageError, SupabaseDocumentStorage
+from app.supabase_smoke_test import run_smoke_test
+from app.modules.regulatory_finance.catalog import (
+    INITIAL_RODTEP_CONTINUATION_RULE,
+    INITIAL_RODTEP_SCHEDULE,
+    REGULATORY_SOURCES,
+)
 
 
 class MemoryObjectStorage:
@@ -121,6 +130,14 @@ def test_persistent_repository_restores_module_records_after_restart(tmp_path):
         received_at=datetime.now(timezone.utc),
     )
     repository.add_amendment(shipment.id, amendment)
+    resolved_amendment = amendment.model_copy(
+        update={"resolution_status": "needs_review"}
+    )
+    repository.update_amendment(
+        shipment.id,
+        resolved_amendment,
+        reviewer_note="Reviewed against the original email.",
+    )
     repository.set_feasibility(shipment.id, {
         "status": "feasible",
         "milestones": [],
@@ -169,13 +186,23 @@ def test_persistent_repository_restores_module_records_after_restart(tmp_path):
     assert restarted.get_document_content(document.id) == original_bytes
     assert restarted.list_extracted_facts(shipment.id)[0].id == fact.id
     assert restarted.list_obligations(shipment.id)[0].id == obligation.id
-    assert restarted.list_amendments(shipment.id)[0].id == amendment.id
+    persisted_amendment = restarted.list_amendments(shipment.id)[0]
+    assert persisted_amendment.id == amendment.id
+    assert persisted_amendment.resolution_status == "needs_review"
     assert restarted.get_feasibility(shipment.id)["status"] == "feasible"
     assert restarted.list_statutory_rules()[0].id == rule.id
     assert restarted.list_exposures(shipment.id)[0].id == exposure.id
     assert restarted.latest_evaluation(shipment.id).id == evaluation.id
     audit_types = {event.event_type for event in restarted.list_audit_events(shipment.id)}
     assert {"shipment_created", "document_added", "obligation_proposed", "shipment_evaluated"} <= audit_types
+    amendment_event = next(
+        event
+        for event in restarted.list_audit_events(shipment.id)
+        if event.event_type == "amendment_resolved"
+    )
+    assert amendment_event.new_value["reviewer_note"] == (
+        "Reviewed against the original email."
+    )
 
 
 def test_database_transaction_rolls_back_related_records_and_audit(tmp_path):
@@ -189,6 +216,15 @@ def test_database_transaction_rolls_back_related_records_and_audit(tmp_path):
 
     assert repository.get_shipment(shipment.id) is None
     assert repository.list_audit_events(shipment.id) == []
+
+
+def test_supabase_smoke_test_rolls_back_synthetic_records_and_removes_storage(tmp_path):
+    repository, engine, storage = repository_for_test(tmp_path)
+    run_smoke_test(repository)
+
+    assert repository.list_shipments() == []
+    assert storage.objects == {}
+    engine.dispose()
 
 
 def test_storage_upload_is_removed_when_metadata_transaction_fails(tmp_path):
@@ -237,19 +273,101 @@ def test_storage_failure_does_not_create_document_metadata(tmp_path):
     assert repository.list_documents(shipment.id) == []
 
 
-def test_repository_factory_keeps_demo_mode_and_rejects_missing_live_credentials():
-    assert isinstance(build_repository(Settings(demo_mode=True)), InMemoryRepository)
+def test_persistent_storage_accepts_spreadsheets_with_generated_object_keys(tmp_path):
+    repository, _, storage = repository_for_test(tmp_path)
+    shipment = sample_shipment()
+    repository.create_shipment(shipment)
+    document = Document(
+        id=uuid4(),
+        document_type="purchase_order",
+        filename="../../customer-order.xlsx",
+        mime_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        processing_status="uploaded",
+        uploaded_at=datetime.now(timezone.utc),
+    )
+
+    repository.add_document_with_content(shipment.id, document, b"PK\x03\x04workbook")
+
+    assert repository.list_documents(shipment.id)[0].id == document.id
+    assert next(iter(storage.objects)).endswith(".xlsx")
+    assert "../../customer-order.xlsx" not in next(iter(storage.objects))
+
+
+def test_document_processing_status_update_is_persisted_and_audited(tmp_path):
+    repository, engine, _ = repository_for_test(tmp_path)
+    shipment = sample_shipment()
+    repository.create_shipment(shipment)
+    document = Document(
+        id=uuid4(),
+        document_type="purchase_order",
+        filename="order.txt",
+        mime_type="text/plain",
+        processing_status="uploaded",
+        uploaded_at=datetime.now(timezone.utc),
+    )
+    repository.add_document(shipment.id, document)
+
+    updated = repository.update_document_processing_status(
+        shipment.id,
+        document.id,
+        "needs_review",
+    )
+
+    assert updated is not None
+    assert updated.processing_status == "needs_review"
+    assert repository.list_documents(shipment.id)[0].processing_status == "needs_review"
+    event = repository.list_audit_events(shipment.id)[-1]
+    assert event.event_type == "document_processing_status_changed"
+    assert event.previous_value["processing_status"] == "uploaded"
+    assert event.new_value["processing_status"] == "needs_review"
+    engine.dispose()
+
+
+def test_repository_factory_keeps_demo_mode_and_rejects_missing_live_credentials(monkeypatch):
+    for key in (
+        "DEMO_MODE",
+        "SUPABASE_DB_URL",
+        "SUPABASE_URL",
+        "SUPABASE_SECRET_KEY",
+        "SUPABASE_SERVICE_ROLE_KEY",
+    ):
+        monkeypatch.delenv(key, raising=False)
+
+    assert isinstance(
+        build_repository(Settings(_env_file=None, demo_mode=True)),
+        InMemoryRepository,
+    )
 
     with pytest.raises(PersistenceConfigurationError, match="SUPABASE_DB_URL"):
-        build_repository(Settings(demo_mode=False))
+        build_repository(Settings(_env_file=None, demo_mode=False))
     with pytest.raises(PersistenceConfigurationError, match="SUPABASE_URL"):
-        build_repository(Settings(demo_mode=False, supabase_db_url="postgresql://test:test@localhost/db"))
+        build_repository(Settings(
+            _env_file=None,
+            demo_mode=False,
+            supabase_db_url="postgresql://test:test@localhost/db",
+        ))
     with pytest.raises(PersistenceConfigurationError, match="SUPABASE_SECRET_KEY"):
         build_repository(Settings(
+            _env_file=None,
             demo_mode=False,
             supabase_db_url="postgresql://test:test@localhost/db",
             supabase_url="https://project.supabase.co",
         ))
+
+
+def test_repository_factory_accepts_current_supabase_secret_key_format():
+    repository = build_repository(Settings(
+        _env_file=None,
+        demo_mode=False,
+        supabase_db_url="postgresql://test:test@localhost/db",
+        supabase_url="https://project.supabase.co",
+        supabase_secret_key="_".join(("sb", "secret", "test-only-not-a-real-credential")),
+    ))
+    try:
+        assert isinstance(repository, PostgresRepository)
+        assert isinstance(repository.storage, SupabaseDocumentStorage)
+    finally:
+        repository.engine.dispose()
 
 
 class FakeSupabaseBucket:
@@ -370,7 +488,8 @@ def test_fastapi_persistent_create_read_and_audit_across_repository_restart(tmp_
     assert cross_shipment_access.status_code == 404
     events = client.get(f"/api/v1/shipments/{shipment_id}/audit-events")
     assert events.status_code == 200
-    assert events.json()["items"][0]["event_type"] == "shipment_created"
+    event_types = {item["event_type"] for item in events.json()["items"]}
+    assert {"shipment_created", "document_added"} <= event_types
 
 
 def test_fastapi_returns_storage_failure_without_persisting_document(tmp_path, monkeypatch):
@@ -420,3 +539,63 @@ def test_api_multi_record_update_rolls_back_if_evaluation_write_fails(tmp_path, 
         event.event_type != "shipment_updated"
         for event in repository.list_audit_events(shipment.id)
     )
+
+
+def test_persistent_regulatory_catalogue_and_review_events_survive_restart(tmp_path):
+    repository, engine, _ = repository_for_test(tmp_path)
+    rule = INITIAL_RODTEP_CONTINUATION_RULE.model_copy(deep=True)
+    schedule = INITIAL_RODTEP_SCHEDULE.model_copy(deep=True)
+    source = REGULATORY_SOURCES[0]
+
+    repository.add_statutory_rule(rule)
+    repository.add_incentive_schedule(schedule)
+    with engine.begin() as connection:
+        connection.execute(
+            regulatory_sources_table.insert().values(
+                id=source.id,
+                source_json=source.model_dump(mode="json"),
+            )
+        )
+
+    approved_schedule = IncentiveSchedule.model_validate({
+        **schedule.model_dump(mode="python"),
+        "source_status": "verified",
+        "review_status": "approved",
+        "reviewer_id": "reviewer-1",
+        "reviewer_note": "Primary source checked.",
+    })
+    repository.update_incentive_schedule(approved_schedule)
+
+    restarted = PostgresRepository(
+        "postgresql+psycopg://test:test@localhost/exportsarthi",
+        MemoryObjectStorage(),
+        engine=engine,
+    )
+    restored_rule = restarted.get_statutory_rule(rule.id)
+    restored_schedule = next(
+        item for item in restarted.list_incentive_schedules() if item.id == schedule.id
+    )
+    restored_sources = restarted.list_regulatory_sources()
+
+    assert restored_rule is not None
+    assert restored_rule.review_status == "proposed"
+    assert restored_rule.publication_date == rule.publication_date
+    assert restored_schedule.review_status == "approved"
+    assert restored_schedule.reviewer_id == "reviewer-1"
+    assert restored_sources[0].id == source.id
+    with engine.connect() as connection:
+        events = connection.execute(
+            select(audit_events.c.event_type).where(
+                audit_events.c.event_type.in_([
+                    "statutory_rule_updated",
+                    "incentive_schedule_imported",
+                    "incentive_schedule_reviewed",
+                ])
+            )
+        ).scalars().all()
+    assert set(events) == {
+        "statutory_rule_updated",
+        "incentive_schedule_imported",
+        "incentive_schedule_reviewed",
+    }
+    engine.dispose()

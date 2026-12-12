@@ -10,10 +10,10 @@ Status values: NOT_STARTED, READY_FOR_HUMAN, DONE, BLOCKED, NOT_REQUIRED.
 
 | Variable / credential | Required? | Used by | Human action | Status |
 |---|---|---|---|---|
-| SUPABASE_URL | Required when `DEMO_MODE=false` | FastAPI backend | Copy the project URL into ignored `backend/.env` or backend deployment secrets | READY_FOR_HUMAN |
-| SUPABASE_DB_URL | Required when `DEMO_MODE=false` | FastAPI + SQLAlchemy | Copy the PostgreSQL Session pooler URI from Supabase Connect; keep it private in `backend/.env` or backend deployment secrets | READY_FOR_HUMAN |
-| SUPABASE_SECRET_KEY or SUPABASE_SERVICE_ROLE_KEY | One required when `DEMO_MODE=false` | FastAPI Storage adapter only | Configure one server-side key in `backend/.env` or backend deployment secrets; never expose it in browser code | READY_FOR_HUMAN |
-| AI_PROVIDER_API_KEY | OPTIONAL; no key required for deterministic engine/fixture demo | FastAPI only | Select a provider first, then create key | NOT_REQUIRED until provider selected |
+| SUPABASE_URL | Required when `DEMO_MODE=false` | FastAPI backend | Copy the project URL into ignored `backend/.env` or backend deployment secrets | DONE (configured locally) |
+| SUPABASE_DB_URL | Required when `DEMO_MODE=false` | FastAPI + SQLAlchemy | Copy the PostgreSQL Session pooler URI from Supabase Connect (URL-encode any `@` in password as `%40`); current local `backend/.env` value fails `getaddrinfo` | READY_FOR_HUMAN |
+| SUPABASE_SECRET_KEY or SUPABASE_SERVICE_ROLE_KEY | One required when `DEMO_MODE=false` | FastAPI Storage adapter only | Configure one server-side key in `backend/.env` or backend deployment secrets; never expose it in browser code | DONE (Storage bucket check passed) |
+| AI_PROVIDER_API_KEY | OPTIONAL; no key required for deterministic engine/fixture demo | FastAPI only | Hosted NVIDIA key configured in `backend/.env`; note `AI_MODEL=nvidia/nemotron-3-nano-30b-a3b` is EOL (`410 Gone` as of `2026-09-01`), update `AI_MODEL` to an active model (e.g. `nvidia/nemotron-3.5-lightning-30b-a3b`) for live LLM calls | READY_FOR_HUMAN |
 | OCR vendor key | OPTIONAL; local Docling/docTR may not need a hosted key | Backend only | Approve paid OCR vendor only if required | NOT_REQUIRED |
 | VITE_API_BASE_URL | Required for deployed frontend | React/Vite public config | Set to deployed FastAPI URL | NOT_STARTED |
 | VITE_SUPABASE_URL + VITE_SUPABASE_PUBLISHABLE_KEY | OPTIONAL; only if Supabase Auth is intentionally enabled in browser | Frontend | Enable Auth and configure RLS; publishable key is public but still needs correct policies | NOT_REQUIRED until Auth selected |
@@ -29,28 +29,26 @@ Status values: NOT_STARTED, READY_FOR_HUMAN, DONE, BLOCKED, NOT_REQUIRED.
 
 | Human action | Why human-only | Status |
 |---|---|---|
-| Create/select Supabase organisation/project | Account ownership, billing and region choice | NOT_STARTED |
-| Choose region and set database password | Private account decision/secret | NOT_STARTED |
-| Copy Project URL, Session pooler URI and one server-only key into ignored backend env | Private account configuration; see `backend/.env.example` | READY_FOR_HUMAN |
-| Create a private Storage bucket named `shipment-documents` | Supabase Dashboard → Storage → New bucket; leave Public bucket disabled | READY_FOR_HUMAN |
-| Review RLS and Storage policies | The app accesses data only through FastAPI; browser access to privileged tables/bucket is not supported | READY_FOR_HUMAN |
-| Apply database migrations in order | Review and run `supabase/migrations/001_initial_export_sarthi.sql`, then `002_persistent_module_records.sql`, in the Supabase SQL Editor | READY_FOR_HUMAN |
-| Test upload/read/delete permissions with synthetic files | Start FastAPI with `DEMO_MODE=false`; use synthetic files only and verify the bucket remains private | READY_FOR_HUMAN |
+| Create/select Supabase organisation/project | Account ownership, billing and region choice | DONE |
+| Choose region and set database password | Private account decision/secret | DONE |
+| Copy Project URL, Session pooler URI and one server-only key into ignored backend env | Private account configuration; see `backend/.env.example` (fix URL-encoding/Session pooler URI for `SUPABASE_DB_URL`) | READY_FOR_HUMAN |
+| Create a private Storage bucket named `shipment-documents` | Supabase Dashboard → Storage → New bucket; leave Public bucket disabled | DONE |
+| Review RLS and Storage policies | The app accesses data only through FastAPI; browser access to privileged tables/bucket is not supported | DONE |
+| Apply database migrations in order | Review and run `supabase/migrations/001_initial_export_sarthi.sql`, then `002_persistent_module_records.sql`, in the Supabase SQL Editor | DONE |
+| Test upload/read/delete permissions with synthetic files | Start FastAPI with `DEMO_MODE=false` and run `python -m app.supabase_smoke_test` after fixing `SUPABASE_DB_URL` | READY_FOR_HUMAN |
 
 The backend uses direct PostgreSQL through SQLAlchemy (`SUPABASE_DB_URL`) as its single database access method. Supabase Storage uses the server-side Supabase SDK. Keep `DEMO_MODE=true` for the deterministic in-memory path; no credentials are needed in that mode. Live database and Storage behavior has not been verified against a human-owned project. Do not test with customer documents.
 
 ## C. AI provider selection
 
-Provider is not selected. Default AI_PROVIDER=none.
+Phase 1 backend adapter supports hosted NVIDIA inference (`AI_PROVIDER=nvidia`) with deterministic fallback (`AI_PROVIDER=none`).
 
-Before obtaining a key:
-1. Decide whether live AI extraction is actually needed.
-2. Keep deterministic and fixture paths working without a key.
-3. Compare privacy, retention, region, price, rate limits and structured-output support.
-4. Choose one provider; do not add multiple SDKs without justification.
-5. Human creates the provider account/key and enters it only in ignored backend env or deployment secret settings.
+Operational notes from live verification on `2026-12-12`:
+1. `AI_MODEL=nvidia/nemotron-3-nano-30b-a3b` returns `410 Gone` (`The model 'nvidia/nemotron-3-nano-30b-a3b' has reached its end of life on 2026-09-01T09:00:00Z`). Update `AI_MODEL` in ignored `backend/.env` to an active NIM model (e.g. `nvidia/nemotron-3.5-lightning-30b-a3b`).
+2. `https://ai.api.nvidia.com/v1/retrieval/nvidia/nemotron-3.5-parse/parse` currently returns `422 input rejected by content safety screening` on the upstream gateway; scanned PDF OCR depends on that upstream endpoint accepting image payloads.
+3. Keep `AI_PROVIDER_API_KEY` backend-only in ignored `backend/.env` or backend deployment secrets. Deterministic extraction (`AI_PROVIDER=none`) remains fully functional for digital PDF, DOCX, XLSX, CSV, EML, and TXT without any key.
 
-Status: NOT_STARTED. No AI key should be assumed available.
+Status: READY_FOR_HUMAN (update `AI_MODEL` in `backend/.env` to an active model and re-verify live extraction).
 
 ## D. Deployment and external account actions
 
