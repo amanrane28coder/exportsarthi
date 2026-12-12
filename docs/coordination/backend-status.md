@@ -149,7 +149,7 @@ Amendment slice commit/push: `7bc676f`.
 Feasibility slice commit/push: `8119a87`.
 Tithi slice commit/push: `533ae2c`.
 Money-at-Risk slice commit/push: `f96bc92`.
-Impact graph slice commit/push: pending.
+Impact graph slice commit: `dc8147f`.
 
 ## Human actions
 Update HUMAN_ACTIONS.md when Supabase project creation, credentials, CLI login, migrations, hosting, AI provider key or sponsor access is needed.
@@ -166,8 +166,8 @@ Tithi findings and feasibility constraints consistently affect the single
 authoritative evaluation; then complete production Supabase persistence after
 the required human project setup.
 
-HANDOFF: READY after graph slice push
-Commit SHA: pending
+HANDOFF: READY
+Commit SHA: `dc8147f` (graph slice; status handoff follows)
 Feature completed: canonical-record shipment graph, cycle-safe validation, bounded impact traversal, and amendment re-evaluation graph response.
 Files changed: `backend/app/domain/impact_graph.py`, `backend/app/main.py`, `backend/tests/test_impact_graph.py`, `backend/tests/test_api.py`, OpenAPI 0.1.6, this status file.
 Tests: `backend/.venv/Scripts/python.exe -m pytest -q` — 32 passed; contract validation passed.
