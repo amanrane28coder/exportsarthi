@@ -1,0 +1,96 @@
+# Frontend Agent Status
+
+- Date: 2026-12-12
+- Role: Frontend Principal Engineer
+- Active branch: Working-branch
+- Phase: PHASE 0/1 — React/Vite foundation and independent workspace shell
+- Target stack: React 19 + Vite 8 + TypeScript
+- Last pulled remote commit before this phase: 512140e / persistence handoff
+
+## Completed
+- Established `frontend/` as a React/Vite/TypeScript application.
+- Replaced the Vite starter screen with the ExportSarthi shipment workspace shell.
+- Added navigation for Overview, Vachan, Amendments, Feasibility, Tithi, Exposure, Impact Graph and Final Readiness.
+- Added a typed API client seam based on `docs/contracts/openapi.yaml`.
+- Added API health/error states; the UI does not fabricate shipment verdicts or live backend data.
+- Added the React Query provider and responsive desktop/mobile layout.
+- Added shipment create/list/open and Vachan list/confirm/reject API methods.
+- Added a shipment context bar and Vachan obligation review panel.
+- Added contract 0.1.8 fulfilment-review and dated-evaluation API methods.
+- Added exact-evidence review controls for confirmed Vachan obligations.
+- Added typed client paths for amendments, feasibility, Tithi replay, exposures, impact graph and audit.
+- The workspace cards now render real workspace module counts and statuses.
+- Added document upload/extraction client methods.
+- Added amendment timeline, exposure ledger and backend impact-node views.
+
+## Files created/modified
+- `frontend/package.json`
+- `frontend/package-lock.json`
+- `frontend/src/App.tsx`
+- `frontend/src/App.test.tsx`
+- `frontend/src/api/client.ts`
+- `frontend/src/index.css`
+- `frontend/src/main.tsx`
+- `frontend/vite.config.ts`
+- `frontend/.env.example` remains the public frontend configuration template.
+- `docs/coordination/frontend-status.md`
+
+## Packages installed
+| Package | Version | Purpose | Licence |
+|---|---|---|---|
+| react / react-dom | 19.3.1 | UI runtime | MIT |
+| vite | 8.4.2 | Frontend build/dev tool | MIT |
+| typescript | ~7.0.2 | Static types | Apache-2.0 |
+| @tanstack/react-query | 5.108.7 | Server-state cache and requests | MIT |
+| react-hook-form | 7.93.0 | Future review/form workflows | MIT |
+| react-router-dom | 7.18.7 | Future route/state workflows | MIT |
+| @xyflow/react | 13.1.0 | Future real shipment impact graph | MIT |
+| vitest | 5.1.2 | Component/unit tests | MIT |
+| @testing-library/react / user-event | 16.3.3 / 14.6.15 | Accessible component tests | MIT |
+| jsdom | 31.2.0 | Browser-like test environment | MIT |
+
+## Tests
+- Red: workspace test failed against the Vite starter as expected.
+- Green: `npm test -- --run` — 2 test files passed.
+- `npm test -- --run` — 5 tests passed after document/amendment/graph integration.
+- `npm run build` — passed.
+- `npm run lint` — passed.
+- Live browser: create shipment reached FastAPI 0.1.8 and returned NEEDS_REVIEW with 0 blockers / 5 unverifiable items.
+- Backend suite: 45 passed.
+- Automated test only covers the readiness identity and six module destinations at this phase.
+
+## API/schema
+- Contract version: OpenAPI 3.1.0 / implementation contract 0.1.8.
+- API client is contract-shaped and currently exposes health, shipment listing and workspace retrieval.
+- Backend owns all business decisions and remains the integration authority.
+- No endpoint implementation or live shipment response is claimed.
+
+## Latest commit
+- Implementation commit: `0912f5b`.
+- Push status: pending status commit/push.
+
+ACKNOWLEDGED: backend impact graph handoff `dc8147f`, contract 0.1.6.
+The graph endpoint and amendment impact response will be the next frontend integration target after foundation push.
+
+HANDOFF: READY
+Feature completed: React/Vite foundation, typed API client seam, readiness shell and six-module navigation.
+Files changed: `frontend/**`, `docs/coordination/frontend-status.md`.
+Tests: `npm test -- --run` (1 passed), `npm run build` passed, `npm run lint` passed.
+API contract version: 0.1.6.
+Next action required from backend agent: none for foundation; keep contract and workspace schema authoritative.
+
+## Blockers / human actions
+- Supabase project credentials and database access are not available.
+- Frontend and backend deployment providers are not selected.
+- Backend health and shipment APIs have not been implemented in this branch.
+
+## Next action
+- Backend Agent: continue persistence and security handoff work; keep contract 0.1.8 authoritative.
+- Frontend Agent: next vertical slice is document upload/extraction, then amendment resolution and impact graph interaction.
+
+HANDOFF: READY
+Commit SHA: `0912f5b`
+Feature completed: documents, amendments, exposures and impact graph now consume the 0.1.8 workspace API in the React shell; fulfilment and dated evaluation remain connected.
+Files changed: `frontend/src/App.tsx`, `frontend/src/api/client.ts`, `frontend/src/api/client.test.ts`, `frontend/src/index.css`, `docs/coordination/frontend-status.md`.
+Tests: frontend 5 passed; build/lint passed; backend 45 passed; OpenAPI 0.1.8 valid.
+Next action required from backend agent: implement Supabase human setup/production persistence; frontend will integrate the same contract without storage assumptions.

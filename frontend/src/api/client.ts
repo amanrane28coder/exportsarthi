@@ -1,0 +1,271 @@
+export type HealthResponse = {
+  status: 'ok' | 'degraded'
+  service: string
+  version: string
+  database?: 'connected' | 'unavailable' | 'not_configured'
+}
+
+export type ShipmentCreate = {
+  shipment_reference?: string
+  buyer_name: string
+  seller_name?: string
+  product_description: string
+  hs_code?: string
+  destination_country: string
+  port_of_loading?: string
+  incoterm?: string
+  currency?: string
+  quantity?: string
+  quantity_unit?: string
+  contract_value?: string
+  expected_delivery_date?: string
+  latest_shipment_date?: string
+  payment_terms?: string
+}
+
+export type Shipment = ShipmentCreate & {
+  id: string
+  created_at: string
+  updated_at: string
+}
+
+export type Obligation = {
+  id: string
+  obligation_type: string
+  requirement: string
+  severity: 'block' | 'warning' | 'info'
+  confirmation_status: 'proposed' | 'confirmed' | 'rejected' | 'superseded' | 'needs_review'
+  fulfilment_status: 'satisfied' | 'unsatisfied' | 'unverifiable'
+  evidence_required?: string[]
+  source?: {
+    document_id: string
+    quoted_text: string
+  }
+}
+
+export type FulfilmentReviewRequest = {
+  status: 'satisfied' | 'unsatisfied'
+  evidence_document_id: string
+  quoted_text: string
+  start_character?: number
+  end_character?: number
+  reviewer_note?: string
+}
+
+export type Evaluation = {
+  id: string
+  shipment_id: string
+  evaluated_at: string
+  evaluation_date?: string | null
+  event_type?: string | null
+  verdict: 'ready_to_file' | 'not_ready' | 'ready_with_warnings' | 'needs_review'
+  blockers: Array<Record<string, unknown>>
+  warnings: Array<Record<string, unknown>>
+  unverifiable_items: Array<Record<string, unknown>>
+  recommended_actions?: Array<Record<string, unknown>>
+}
+
+export type ShipmentWorkspace = {
+  shipment: Shipment
+  documents: Document[]
+  obligations: Obligation[]
+  amendments: Amendment[]
+  feasibility: unknown
+  exposures: Exposure[]
+  impact_graph: ImpactGraph
+  evaluation: {
+    verdict: 'ready_to_file' | 'not_ready' | 'ready_with_warnings' | 'needs_review'
+    evaluated_at: string
+    blockers: unknown[]
+    warnings: unknown[]
+    unverifiable_items: unknown[]
+  }
+}
+
+export type Amendment = {
+  id: string
+  received_at: string
+  resolution_status: 'proposed' | 'confirmed' | 'rejected' | 'needs_review'
+  changed_fields?: Array<Record<string, unknown>>
+  candidate_supersession?: string
+  confirmed_supersession?: string
+}
+
+export type Exposure = {
+  id: string
+  exposure_type: 'confirmed_exposure' | 'unpriced_risk' | 'unverified_incentive' | 'verified_incentive'
+  currency: string | null
+  amount: string | null
+  formula: string
+  verification_status: string
+  calculation_provenance?: string
+}
+
+export type ImpactGraph = {
+  nodes: Array<{ id: string; type: string; label: string; status: string }>
+  edges: Array<{ id: string; source: string; target: string; relationship: string }>
+}
+
+export type Document = {
+  id: string
+  document_type: string
+  filename: string
+  processing_status: 'uploaded' | 'queued' | 'processing' | 'extracted' | 'needs_review' | 'failed'
+  uploaded_at?: string
+  source_reference_count?: number
+}
+
+const baseUrl =
+  import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '') ??
+  'http://localhost:8000/api/v1'
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${baseUrl}${path}`, {
+    ...init,
+    headers: {
+      Accept: 'application/json',
+      ...init?.headers,
+    },
+  })
+
+  if (!response.ok) {
+    const body = await response.text()
+    throw new Error(body || `Request failed (${response.status})`)
+  }
+
+  return response.json() as Promise<T>
+}
+
+export const api = {
+  health: () => request<HealthResponse>('/health'),
+  listShipments: () =>
+    request<{ items: Shipment[] }>('/shipments'),
+  createShipment: (payload: ShipmentCreate) =>
+    request<Shipment>('/shipments', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  getWorkspace: (shipmentId: string) =>
+    request<ShipmentWorkspace>(`/shipments/${encodeURIComponent(shipmentId)}/workspace`),
+  listObligations: (shipmentId: string) =>
+    request<{ items: Obligation[] }>(
+      `/shipments/${encodeURIComponent(shipmentId)}/obligations`,
+    ),
+  decideObligation: (
+    shipmentId: string,
+    obligationId: string,
+    decision: 'confirm' | 'reject',
+    reviewerNote?: string,
+  ) =>
+    request<Obligation>(
+      `/shipments/${encodeURIComponent(shipmentId)}/obligations/${encodeURIComponent(obligationId)}/decision`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          decision,
+          reviewer_note: reviewerNote,
+        }),
+      },
+    ),
+  reviewFulfilment: (
+    shipmentId: string,
+    obligationId: string,
+    payload: FulfilmentReviewRequest,
+  ) =>
+    request<Obligation>(
+      `/shipments/${encodeURIComponent(shipmentId)}/obligations/${encodeURIComponent(obligationId)}/fulfilment-review`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+    ),
+  evaluateShipment: (
+    shipmentId: string,
+    evaluationDate?: string,
+    eventType?: string,
+  ) =>
+    request<Evaluation>(
+      `/shipments/${encodeURIComponent(shipmentId)}/evaluate`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          evaluation_date: evaluationDate,
+          event_type: eventType,
+        }),
+      },
+    ),
+  listAmendments: (shipmentId: string) =>
+    request<{ items: Amendment[] }>(
+      `/shipments/${encodeURIComponent(shipmentId)}/amendments`,
+    ),
+  getFeasibility: (shipmentId: string) =>
+    request<{ status: string; milestones: unknown[]; dependencies: unknown[]; critical_path: string[] }>(
+      `/shipments/${encodeURIComponent(shipmentId)}/feasibility`,
+    ),
+  replayTithi: (shipmentId: string, eventDateFrom: string, eventDateTo: string) =>
+    request<unknown>(
+      `/shipments/${encodeURIComponent(shipmentId)}/tithi/replay`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          event_date_from: eventDateFrom,
+          event_date_to: eventDateTo,
+        }),
+      },
+    ),
+  listExposures: (shipmentId: string) =>
+    request<{ items: Exposure[] }>(
+      `/shipments/${encodeURIComponent(shipmentId)}/exposures`,
+    ),
+  getImpactGraph: (shipmentId: string) =>
+    request<ImpactGraph>(
+      `/shipments/${encodeURIComponent(shipmentId)}/impact-graph`,
+    ),
+  listAuditEvents: (shipmentId: string) =>
+    request<{ items: Array<{ id: string; event_type: string; timestamp: string }> }>(
+      `/shipments/${encodeURIComponent(shipmentId)}/audit-events`,
+    ),
+  uploadDocument: (
+    shipmentId: string,
+    file: File,
+    documentType: string,
+  ) => {
+    const form = new FormData()
+    form.set('file', file)
+    form.set('document_type', documentType)
+    return request<Document>(
+      `/shipments/${encodeURIComponent(shipmentId)}/documents`,
+      {
+        method: 'POST',
+        body: form,
+      },
+    )
+  },
+  extractDocument: (shipmentId: string, documentId: string) =>
+    request<unknown>(
+      `/shipments/${encodeURIComponent(shipmentId)}/documents/${encodeURIComponent(documentId)}/extract`,
+      { method: 'POST' },
+    ),
+  resolveAmendment: (
+    shipmentId: string,
+    amendmentId: string,
+    decision: 'confirm_supersession' | 'reject_supersession' | 'needs_review',
+    reviewerNote?: string,
+  ) =>
+    request<unknown>(
+      `/shipments/${encodeURIComponent(shipmentId)}/amendments/${encodeURIComponent(amendmentId)}/resolve`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          decision,
+          reviewer_note: reviewerNote,
+        }),
+      },
+    ),
+}
