@@ -5,7 +5,7 @@
 - Active branch: Working-branch
 - Phase: PHASE 0/1 — React/Vite foundation and independent workspace shell
 - Target stack: React 19 + Vite 8 + TypeScript
-- Last pulled remote commit before this phase: a241403
+- Last pulled remote commit before this phase: 512140e / persistence handoff
 
 ## Completed
 - Established `frontend/` as a React/Vite/TypeScript application.
@@ -18,6 +18,8 @@
 - Added a shipment context bar and Vachan obligation review panel.
 - Added contract 0.1.8 fulfilment-review and dated-evaluation API methods.
 - Added exact-evidence review controls for confirmed Vachan obligations.
+- Added typed client paths for amendments, feasibility, Tithi replay, exposures, impact graph and audit.
+- The workspace cards now render real workspace module counts and statuses.
 
 ## Files created/modified
 - `frontend/package.json`
@@ -48,10 +50,11 @@
 ## Tests
 - Red: workspace test failed against the Vite starter as expected.
 - Green: `npm test -- --run` — 2 test files passed.
-- `npm test -- --run` — 3 tests passed after 0.1.8 fulfilment/evaluation integration.
+- `npm test -- --run` — 4 tests passed after complete 0.1.8 workspace API integration.
 - `npm run build` — passed.
 - `npm run lint` — passed.
 - Live browser: create shipment reached FastAPI 0.1.8 and returned NEEDS_REVIEW with 0 blockers / 5 unverifiable items.
+- Backend suite: 45 passed.
 - Automated test only covers the readiness identity and six module destinations at this phase.
 
 ## API/schema
@@ -61,7 +64,7 @@
 - No endpoint implementation or live shipment response is claimed.
 
 ## Latest commit
-- Implementation commit: `892aead`.
+- Implementation commit: `d37a882`.
 - Push status: pending status commit/push.
 
 ACKNOWLEDGED: backend impact graph handoff `dc8147f`, contract 0.1.6.
@@ -80,5 +83,12 @@ Next action required from backend agent: none for foundation; keep contract and 
 - Backend health and shipment APIs have not been implemented in this branch.
 
 ## Next action
-- Backend Agent: implement the health endpoint and first shipment/workspace slice matching OpenAPI 0.1.1.
-- Frontend Agent: after pull/fetch, connect shipment listing/opening and workspace data to the typed client, then build Vachan vertically.
+- Backend Agent: continue persistence and security handoff work; keep contract 0.1.8 authoritative.
+- Frontend Agent: next vertical slice is document upload/extraction, then amendment resolution and impact graph interaction.
+
+HANDOFF: READY
+Commit SHA: `d37a882`
+Feature completed: connected create/open shipment, Vachan confirmation/rejection, 0.1.8 fulfilment review, dated evaluation and all remaining workspace API paths.
+Files changed: `frontend/src/App.tsx`, `frontend/src/api/client.ts`, `frontend/src/api/client.test.ts`, `docs/coordination/frontend-status.md`.
+Tests: frontend 4 passed; build/lint passed; backend 45 passed; OpenAPI 0.1.8 valid.
+Next action required from backend agent: implement Supabase human setup/production persistence; frontend will integrate the same contract without storage assumptions.
