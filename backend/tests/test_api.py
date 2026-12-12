@@ -306,6 +306,13 @@ def test_pdf_and_spreadsheet_uploads_are_retained_without_claiming_extraction():
         assert extracted.json()["facts"] == []
         assert extracted.json()["candidate_obligations"] == []
         assert "no facts were inferred" in extracted.json()["warnings"][0]
+        workspace = client.get(
+            f"/api/v1/shipments/{shipment_id}/workspace"
+        ).json()
+        document = next(
+            item for item in workspace["documents"] if item["id"] == uploaded.json()["id"]
+        )
+        assert document["processing_status"] == "needs_review"
         assert client.get(
             f"/api/v1/shipments/{shipment_id}/obligations"
         ).json()["items"] == []
@@ -416,13 +423,23 @@ def test_confirmed_amendment_supersedes_only_unambiguous_prior():
         f"/api/v1/shipments/{shipment_id}/documents/{amendment_id}/extract"
     )
     assert extraction.status_code == 200
+    workspace = client.get(
+        f"/api/v1/shipments/{shipment_id}/workspace"
+    ).json()
+    amendment_document = next(
+        item for item in workspace["documents"] if item["id"] == amendment_id
+    )
+    assert amendment_document["processing_status"] == "needs_review"
     amendment = client.get(f"/api/v1/shipments/{shipment_id}/amendments").json()["items"][0]
     assert amendment["candidate_supersession"] == original_obligation["id"]
     assert amendment["resolution_status"] == "proposed"
 
     resolved = client.post(
         f"/api/v1/shipments/{shipment_id}/amendments/{amendment['id']}/resolve",
-        json={"decision": "confirm_supersession"},
+        json={
+            "decision": "confirm_supersession",
+            "reviewer_note": "Verified against the buyer's revised email.",
+        },
     )
     assert resolved.status_code == 200
     assert resolved.json()["reevaluation_required"] is True
@@ -433,6 +450,15 @@ def test_confirmed_amendment_supersedes_only_unambiguous_prior():
     assert statuses[original_obligation["id"]] == "superseded"
     replacement_id = extraction.json()["candidate_obligations"][0]["id"]
     assert statuses[replacement_id] == "confirmed"
+    audit_events = client.get(
+        f"/api/v1/shipments/{shipment_id}/audit-events"
+    ).json()["items"]
+    amendment_event = next(
+        event for event in audit_events if event["event_type"] == "amendment_resolved"
+    )
+    assert amendment_event["new_value"]["reviewer_note"] == (
+        "Verified against the buyer's revised email."
+    )
 
 
 def test_ambiguous_amendment_cannot_auto_supersede():

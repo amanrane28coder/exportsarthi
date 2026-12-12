@@ -122,6 +122,14 @@ def test_persistent_repository_restores_module_records_after_restart(tmp_path):
         received_at=datetime.now(timezone.utc),
     )
     repository.add_amendment(shipment.id, amendment)
+    resolved_amendment = amendment.model_copy(
+        update={"resolution_status": "needs_review"}
+    )
+    repository.update_amendment(
+        shipment.id,
+        resolved_amendment,
+        reviewer_note="Reviewed against the original email.",
+    )
     repository.set_feasibility(shipment.id, {
         "status": "feasible",
         "milestones": [],
@@ -170,13 +178,23 @@ def test_persistent_repository_restores_module_records_after_restart(tmp_path):
     assert restarted.get_document_content(document.id) == original_bytes
     assert restarted.list_extracted_facts(shipment.id)[0].id == fact.id
     assert restarted.list_obligations(shipment.id)[0].id == obligation.id
-    assert restarted.list_amendments(shipment.id)[0].id == amendment.id
+    persisted_amendment = restarted.list_amendments(shipment.id)[0]
+    assert persisted_amendment.id == amendment.id
+    assert persisted_amendment.resolution_status == "needs_review"
     assert restarted.get_feasibility(shipment.id)["status"] == "feasible"
     assert restarted.list_statutory_rules()[0].id == rule.id
     assert restarted.list_exposures(shipment.id)[0].id == exposure.id
     assert restarted.latest_evaluation(shipment.id).id == evaluation.id
     audit_types = {event.event_type for event in restarted.list_audit_events(shipment.id)}
     assert {"shipment_created", "document_added", "obligation_proposed", "shipment_evaluated"} <= audit_types
+    amendment_event = next(
+        event
+        for event in restarted.list_audit_events(shipment.id)
+        if event.event_type == "amendment_resolved"
+    )
+    assert amendment_event.new_value["reviewer_note"] == (
+        "Reviewed against the original email."
+    )
 
 
 def test_database_transaction_rolls_back_related_records_and_audit(tmp_path):
@@ -265,6 +283,36 @@ def test_persistent_storage_accepts_spreadsheets_with_generated_object_keys(tmp_
     assert repository.list_documents(shipment.id)[0].id == document.id
     assert next(iter(storage.objects)).endswith(".xlsx")
     assert "../../customer-order.xlsx" not in next(iter(storage.objects))
+
+
+def test_document_processing_status_update_is_persisted_and_audited(tmp_path):
+    repository, engine, _ = repository_for_test(tmp_path)
+    shipment = sample_shipment()
+    repository.create_shipment(shipment)
+    document = Document(
+        id=uuid4(),
+        document_type="purchase_order",
+        filename="order.txt",
+        mime_type="text/plain",
+        processing_status="uploaded",
+        uploaded_at=datetime.now(timezone.utc),
+    )
+    repository.add_document(shipment.id, document)
+
+    updated = repository.update_document_processing_status(
+        shipment.id,
+        document.id,
+        "needs_review",
+    )
+
+    assert updated is not None
+    assert updated.processing_status == "needs_review"
+    assert repository.list_documents(shipment.id)[0].processing_status == "needs_review"
+    event = repository.list_audit_events(shipment.id)[-1]
+    assert event.event_type == "document_processing_status_changed"
+    assert event.previous_value["processing_status"] == "uploaded"
+    assert event.new_value["processing_status"] == "needs_review"
+    engine.dispose()
 
 
 def test_repository_factory_keeps_demo_mode_and_rejects_missing_live_credentials(monkeypatch):

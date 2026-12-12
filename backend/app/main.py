@@ -505,6 +505,17 @@ async def extract_document(shipment_id: UUID, document_id: UUID):
         raise HTTPException(status_code=422, detail={"error": "source_unavailable", "message": "Original document bytes are unavailable"})
     unsupported_warning = UNSUPPORTED_EXTRACTION_WARNINGS.get(document.mime_type or "")
     if unsupported_warning:
+        with repository.transaction():
+            updated_document = repository.update_document_processing_status(
+                shipment_id,
+                document_id,
+                "needs_review",
+            )
+            if not updated_document:
+                raise HTTPException(
+                    status_code=404,
+                    detail={"error": "not_found", "message": "Document was not found"},
+                )
         return {
             "document_id": str(document_id),
             "status": "unsupported_format",
@@ -533,6 +544,16 @@ async def extract_document(shipment_id: UUID, document_id: UUID):
                 repository.add_obligation(shipment_id, obligation)
                 for obligation in propose_obligations(document_id, original_text)
             ]
+        updated_document = repository.update_document_processing_status(
+            shipment_id,
+            document_id,
+            "needs_review" if candidate_obligations else "extracted",
+        )
+        if not updated_document:
+            raise HTTPException(
+                status_code=404,
+                detail={"error": "not_found", "message": "Document was not found"},
+            )
         if not any(item.source_document_id == document_id for item in repository.list_amendments(shipment_id)):
             amendment = create_amendment_candidate(shipment_id, document, original_text, candidate_obligations)
             if amendment:
@@ -654,7 +675,11 @@ def resolve_amendment(shipment_id: UUID, amendment_id: UUID, payload: AmendmentD
         else:
             updated_amendment = amendment.model_copy(update={"resolution_status": "needs_review"})
 
-        repository.update_amendment(shipment_id, updated_amendment)
+        repository.update_amendment(
+            shipment_id,
+            updated_amendment,
+            reviewer_note=payload.reviewer_note,
+        )
         impacted_node_ids: list[str] = []
         impact_graph = None
         if affected_obligation_ids:

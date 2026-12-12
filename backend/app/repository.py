@@ -28,6 +28,12 @@ class Repository(Protocol):
     def add_document(self, shipment_id: UUID, document: Document) -> Document: ...
     def add_document_with_content(self, shipment_id: UUID, document: Document, content: bytes) -> Document: ...
     def list_documents(self, shipment_id: UUID) -> list[Document]: ...
+    def update_document_processing_status(
+        self,
+        shipment_id: UUID,
+        document_id: UUID,
+        status: str,
+    ) -> Document | None: ...
     def store_document_content(self, document_id: UUID, content: bytes) -> None: ...
     def get_document_content(self, document_id: UUID) -> bytes | None: ...
     def add_extracted_fact(self, shipment_id: UUID, fact: ExtractedFact) -> ExtractedFact: ...
@@ -41,7 +47,12 @@ class Repository(Protocol):
     def add_amendment(self, shipment_id: UUID, amendment: Amendment) -> Amendment: ...
     def list_amendments(self, shipment_id: UUID) -> list[Amendment]: ...
     def get_amendment(self, shipment_id: UUID, amendment_id: UUID) -> Amendment | None: ...
-    def update_amendment(self, shipment_id: UUID, amendment: Amendment) -> Amendment: ...
+    def update_amendment(
+        self,
+        shipment_id: UUID,
+        amendment: Amendment,
+        reviewer_note: str | None = None,
+    ) -> Amendment: ...
     def set_obligation_status(self, shipment_id: UUID, obligation_id: UUID, status: str) -> Obligation | None: ...
     def set_feasibility(self, shipment_id: UUID, result: dict) -> dict: ...
     def get_feasibility(self, shipment_id: UUID) -> dict | None: ...
@@ -159,6 +170,32 @@ class InMemoryRepository:
     def list_documents(self, shipment_id: UUID) -> list[Document]:
         return list(self.documents.get(shipment_id, []))
 
+    def update_document_processing_status(
+        self,
+        shipment_id: UUID,
+        document_id: UUID,
+        status: str,
+    ) -> Document | None:
+        documents = self.documents.get(shipment_id, [])
+        for index, document in enumerate(documents):
+            if document.id == document_id:
+                updated = document.model_copy(update={"processing_status": status})
+                documents[index] = updated
+                self.record_audit_event(
+                    shipment_id,
+                    "document_processing_status_changed",
+                    previous_value={
+                        "document_id": str(document_id),
+                        "processing_status": document.processing_status,
+                    },
+                    new_value={
+                        "document_id": str(document_id),
+                        "processing_status": status,
+                    },
+                )
+                return updated
+        return None
+
     def store_document_content(self, document_id: UUID, content: bytes) -> None:
         self.document_contents[document_id] = content
 
@@ -256,7 +293,12 @@ class InMemoryRepository:
             None,
         )
 
-    def update_amendment(self, shipment_id: UUID, amendment: Amendment) -> Amendment:
+    def update_amendment(
+        self,
+        shipment_id: UUID,
+        amendment: Amendment,
+        reviewer_note: str | None = None,
+    ) -> Amendment:
         values = self.amendments.get(shipment_id, [])
         for index, current in enumerate(values):
             if current.id == amendment.id:
@@ -266,7 +308,10 @@ class InMemoryRepository:
                     shipment_id,
                     "amendment_resolved",
                     previous_value=previous.model_dump(mode="json"),
-                    new_value=amendment.model_dump(mode="json"),
+                    new_value={
+                        **amendment.model_dump(mode="json"),
+                        "reviewer_note": reviewer_note,
+                    },
                 )
                 break
         return amendment

@@ -435,6 +435,47 @@ class PostgresRepository:
                 ))
         return result
 
+    def update_document_processing_status(
+        self,
+        shipment_id: UUID,
+        document_id: UUID,
+        status: str,
+    ) -> Document | None:
+        with self.transaction():
+            previous = next(
+                (
+                    document
+                    for document in self.list_documents(shipment_id)
+                    if document.id == document_id
+                ),
+                None,
+            )
+            if previous is None:
+                return None
+            with self._connection(write=True) as connection:
+                connection.execute(
+                    update(documents)
+                    .where(
+                        documents.c.shipment_id == shipment_id,
+                        documents.c.id == document_id,
+                    )
+                    .values(processing_status=status)
+                )
+                self._record_event(
+                    connection,
+                    shipment_id,
+                    "document_processing_status_changed",
+                    previous_value={
+                        "document_id": str(document_id),
+                        "processing_status": previous.processing_status,
+                    },
+                    new_value={
+                        "document_id": str(document_id),
+                        "processing_status": status,
+                    },
+                )
+            return previous.model_copy(update={"processing_status": status})
+
     def store_document_content(self, document_id: UUID, content: bytes) -> None:
         row = self._document_storage_row(document_id)
         if row is None:
@@ -643,7 +684,12 @@ class PostgresRepository:
             ).first()
         return Amendment.model_validate(row[0]) if row else None
 
-    def update_amendment(self, shipment_id: UUID, amendment: Amendment) -> Amendment:
+    def update_amendment(
+        self,
+        shipment_id: UUID,
+        amendment: Amendment,
+        reviewer_note: str | None = None,
+    ) -> Amendment:
         with self.transaction():
             previous = self.get_amendment(shipment_id, amendment.id)
             if previous is None:
@@ -660,7 +706,7 @@ class PostgresRepository:
                     shipment_id,
                     "amendment_resolved",
                     previous_value=previous.model_dump(mode="json"),
-                    new_value=value,
+                    new_value={**value, "reviewer_note": reviewer_note},
                 )
         return amendment
 
