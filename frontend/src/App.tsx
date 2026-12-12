@@ -1,5 +1,7 @@
-import { useQuery } from '@tanstack/react-query'
-import { api } from './api/client'
+import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useForm } from 'react-hook-form'
+import { api, type ShipmentCreate } from './api/client'
 
 const modules = [
   { id: 'vachan', label: 'Vachan' },
@@ -11,11 +13,55 @@ const modules = [
 ]
 
 function App() {
+  const queryClient = useQueryClient()
+  const [selectedShipmentId, setSelectedShipmentId] = useState<string | null>(null)
+  const { register, handleSubmit, reset } = useForm<ShipmentCreate>({
+    defaultValues: {
+      buyer_name: '',
+      product_description: '',
+      destination_country: '',
+    },
+  })
+
   const health = useQuery({
     queryKey: ['health'],
     queryFn: api.health,
     retry: false,
   })
+  const shipments = useQuery({
+    queryKey: ['shipments'],
+    queryFn: api.listShipments,
+  })
+  const obligations = useQuery({
+    queryKey: ['obligations', selectedShipmentId],
+    queryFn: () => api.listObligations(selectedShipmentId as string),
+    enabled: Boolean(selectedShipmentId),
+  })
+  const workspace = useQuery({
+    queryKey: ['workspace', selectedShipmentId],
+    queryFn: () => api.getWorkspace(selectedShipmentId as string),
+    enabled: Boolean(selectedShipmentId),
+  })
+  const createShipment = useMutation({
+    mutationFn: api.createShipment,
+    onSuccess: (shipment) => {
+      queryClient.invalidateQueries({ queryKey: ['shipments'] })
+      setSelectedShipmentId(shipment.id)
+      reset()
+    },
+  })
+  const decideObligation = useMutation({
+    mutationFn: ({ obligationId, decision }: { obligationId: string; decision: 'confirm' | 'reject' }) =>
+      api.decideObligation(selectedShipmentId as string, obligationId, decision),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['obligations', selectedShipmentId] })
+      queryClient.invalidateQueries({ queryKey: ['workspace', selectedShipmentId] })
+    },
+  })
+
+  const selectedShipment = shipments.data?.items.find(
+    (shipment) => shipment.id === selectedShipmentId,
+  )
 
   return (
     <div className="app-shell">
@@ -58,18 +104,81 @@ function App() {
           </div>
         </header>
 
+        <section className="shipment-bar" aria-label="Selected shipment">
+          <div>
+            <p className="eyebrow">Shipment context</p>
+            <strong>
+              {selectedShipment
+                ? `${selectedShipment.buyer_name ?? 'Buyer'} · ${selectedShipment.shipment_reference ?? selectedShipment.id}`
+                : 'No shipment selected'}
+            </strong>
+          </div>
+          <form
+            className="shipment-form"
+            onSubmit={handleSubmit((payload) => createShipment.mutate(payload))}
+          >
+            <input
+              aria-label="Buyer name"
+              placeholder="Buyer name"
+              {...register('buyer_name', { required: true })}
+            />
+            <input
+              aria-label="Product description"
+              placeholder="Product description"
+              {...register('product_description', { required: true })}
+            />
+            <input
+              aria-label="Destination country"
+              placeholder="Destination country"
+              {...register('destination_country', { required: true })}
+            />
+            <button type="submit" disabled={createShipment.isPending}>
+              {createShipment.isPending ? 'Creating…' : 'Create shipment'}
+            </button>
+          </form>
+        </section>
+
+        {shipments.data?.items.length ? (
+          <section className="shipment-list" aria-label="Open shipment">
+            <label htmlFor="shipment-select">Open shipment</label>
+            <select
+              id="shipment-select"
+              value={selectedShipmentId ?? ''}
+              onChange={(event) => setSelectedShipmentId(event.target.value || null)}
+            >
+              <option value="">Select a shipment</option>
+              {shipments.data.items.map((shipment) => (
+                <option value={shipment.id} key={shipment.id}>
+                  {shipment.buyer_name || shipment.shipment_reference || shipment.id}
+                </option>
+              ))}
+            </select>
+          </section>
+        ) : null}
+
         <section className="readiness" id="overview">
           <div>
             <p className="eyebrow">Readiness spine</p>
             <h2>Is this shipment ready to file?</h2>
             <p className="muted">
-              No shipment is selected. The workspace will aggregate backend blockers,
-              warnings and unverifiable evidence across all six modules.
+              {selectedShipment
+                ? 'The workspace is aggregating backend blockers, warnings and unverifiable evidence.'
+                : 'No shipment is selected. The workspace will aggregate backend blockers, warnings and unverifiable evidence across all six modules.'}
             </p>
           </div>
           <div className="readiness-state">
-            <span>NEEDS SHIPMENT</span>
-            <strong>Not evaluated</strong>
+            <span>
+              {workspace.data
+                ? workspace.data.evaluation.verdict.replaceAll('_', ' ').toUpperCase()
+                : selectedShipment
+                  ? 'EVALUATING'
+                  : 'NEEDS SHIPMENT'}
+            </span>
+            <strong>
+              {workspace.data
+                ? `${workspace.data.evaluation.blockers.length} blockers · ${workspace.data.evaluation.unverifiable_items.length} unverifiable`
+                : 'Not evaluated'}
+            </strong>
           </div>
         </section>
 
@@ -81,6 +190,61 @@ function App() {
               shipment decisions are being simulated in this screen.
             </span>
           </div>
+        )}
+
+        {selectedShipmentId && (
+          <section className="vachan-panel" id="vachan">
+            <div className="section-heading">
+              <div>
+                <p className="eyebrow">Vachan — Buyer obligations</p>
+                <h2>Buyer requirements awaiting evidence review</h2>
+              </div>
+              {obligations.isLoading && <span className="muted">Loading obligations…</span>}
+            </div>
+            {obligations.isError && (
+              <div className="notice" role="alert">
+                <strong>Obligations unavailable</strong>
+                <span>The FastAPI obligations endpoint could not be loaded.</span>
+              </div>
+            )}
+            {obligations.data?.items.length ? (
+              <div className="obligation-list">
+                {obligations.data.items.map((obligation) => (
+                  <article className={`obligation severity-${obligation.severity}`} key={obligation.id}>
+                    <div>
+                      <p className="eyebrow">{obligation.obligation_type}</p>
+                      <h3>{obligation.requirement}</h3>
+                      {obligation.source?.quoted_text && (
+                        <blockquote>“{obligation.source.quoted_text}”</blockquote>
+                      )}
+                      <p className="muted">
+                        {obligation.confirmation_status} · {obligation.fulfilment_status}
+                      </p>
+                    </div>
+                    {obligation.confirmation_status === 'proposed' && (
+                      <div className="obligation-actions">
+                        <button
+                          type="button"
+                          onClick={() => decideObligation.mutate({ obligationId: obligation.id, decision: 'confirm' })}
+                        >
+                          Confirm
+                        </button>
+                        <button
+                          type="button"
+                          className="secondary"
+                          onClick={() => decideObligation.mutate({ obligationId: obligation.id, decision: 'reject' })}
+                        >
+                          Reject
+                        </button>
+                      </div>
+                    )}
+                  </article>
+                ))}
+              </div>
+            ) : !obligations.isLoading ? (
+              <p className="muted">No obligations have been created for this shipment.</p>
+            ) : null}
+          </section>
         )}
 
         <section className="module-grid" aria-label="Connected modules">

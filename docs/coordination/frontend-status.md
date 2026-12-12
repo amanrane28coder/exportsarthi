@@ -14,6 +14,8 @@
 - Added a typed API client seam based on `docs/contracts/openapi.yaml`.
 - Added API health/error states; the UI does not fabricate shipment verdicts or live backend data.
 - Added the React Query provider and responsive desktop/mobile layout.
+- Added shipment create/list/open and Vachan list/confirm/reject API methods.
+- Added a shipment context bar and Vachan obligation review panel.
 
 ## Files created/modified
 - `frontend/package.json`
@@ -43,7 +45,7 @@
 
 ## Tests
 - Red: workspace test failed against the Vite starter as expected.
-- Green: `npm test -- --run` — 1 test passed.
+- Green: `npm test -- --run` — 2 test files passed.
 - `npm run build` — passed.
 - `npm run lint` — passed.
 - Automated test only covers the readiness identity and six module destinations at this phase.

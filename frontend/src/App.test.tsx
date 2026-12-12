@@ -18,6 +18,8 @@ describe('ExportSarthi workspace', () => {
 
     expect(screen.getByRole('heading', { name: /exportSarthi/i })).toBeTruthy()
     expect(screen.getByText(/is this shipment ready to file/i)).toBeTruthy()
+    expect(screen.getByRole('textbox', { name: 'Buyer name' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Create shipment' })).toBeTruthy()
 
     for (const name of [
       'Vachan',
