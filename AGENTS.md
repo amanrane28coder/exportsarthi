@@ -248,3 +248,41 @@ Commit each tested vertical slice (for example Vachan API + tests, then Vachan U
 - Backend agent: `backend/**`, `supabase/**`, OpenAPI, backend tests/lockfile and backend status.
 - Only the team lead changes `AGENTS.md`, `TEAM_SYNC.md` and `HUMAN_ACTIONS.md`.
 - Never edit the other agent's status file.
+
+
+## Automatic local update watcher
+
+The repository includes `scripts/sync-working-branch.ps1` and a VS Code task named **ExportSarthi: Auto-sync Working-branch**.
+
+Run it separately in each teammate's local clone using **Terminal → Run Task → ExportSarthi: Auto-sync Working-branch**. It fetches every 30 seconds and automatically fast-forwards local files when:
+- the current branch is exactly `Working-branch`;
+- the local working tree is clean (no saved edits or untracked files);
+- the local branch is behind the remote and has no unpushed local commits;
+- the remote can be applied as a fast-forward.
+
+A pushed frontend commit is then downloaded into the backend agent's local repository; a pushed backend commit is downloaded into the frontend agent's local repository. Each local clone contains the complete repository.
+
+**Safety:** if there are local edits, untracked files, unpushed commits, divergence or a pause sentinel, the watcher fetches but does not overwrite local files. Once the agent commits/pushes its own slice and the tree is clean, incoming peer commits can be fast-forwarded.
+
+Pause auto-pull before editing shared files:
+```powershell
+$pause = git rev-parse --git-path exportsarthi-sync.pause
+New-Item -ItemType File -Path $pause -Force
+```
+
+Resume:
+```powershell
+$pause = git rev-parse --git-path exportsarthi-sync.pause
+Remove-Item -LiteralPath $pause -ErrorAction SilentlyContinue
+```
+
+The pause file is inside Git metadata and is never committed.
+
+Run one sync check:
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\\scripts\\sync-working-branch.ps1 -Once
+```
+
+Stop the continuous watcher with Ctrl+C in its dedicated task terminal.
+
+Automatic pull updates files on disk but cannot refresh the AI agent's model context or force it to inspect files. Re-read the peer's status log and inspect the updated commit at phase boundaries. Never run both agents in the same local clone.
