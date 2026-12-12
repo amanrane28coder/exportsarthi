@@ -241,3 +241,27 @@ Files changed: `backend/app/main.py`, `backend/app/models.py`, `backend/app/repo
 Tests: `backend/.venv/Scripts/python.exe -m pytest backend/tests -q` — 45 passed; `npx --yes @apidevtools/swagger-cli validate docs/contracts/openapi.yaml` — valid.
 API contract version: 0.1.9.
 Next action required from other agent: acknowledge contract 0.1.9, confirm the frontend health/status and upload error behavior, and integrate the populated persistent workspace using the existing typed API client. Live Supabase use remains blocked on the human project and credentials.
+
+## Supabase configured — 12 Dec 2026, ~19:26 IST
+
+Supabase project https://olavvzgfxniofbyulslw.supabase.co was configured by
+Muse in the Supabase dashboard (Aman approved). This supersedes the
+"no Supabase project / bucket / migrations" blocker lines above; live backend
+persistence is still unverified until the human step below is done.
+
+- Private bucket `shipment-documents` created and verified private
+  (Public bucket OFF). A pre-existing bucket named `shipment documents`
+  (with a space) was left untouched.
+- Migrations applied successfully in the SQL Editor, in order:
+  `supabase/migrations/001_initial_export_sarthi.sql`, then
+  `supabase/migrations/002_persistent_module_records.sql`.
+- 11 tables verified in Table Editor, RLS enabled on all:
+  `shipments`, `documents`, `source_references`, `extracted_facts`,
+  `obligations`, `statutory_rules`, `financial_exposures`, `amendments`,
+  `feasibility_plans`, `evaluations`, `audit_events`.
+
+Remaining human step (Aman): copy the Session pooler `SUPABASE_DB_URL`
+(dashboard Connect button) and `SUPABASE_SECRET_KEY`
+(Settings > API Keys) into local `backend/.env` (gitignored), set
+`DEMO_MODE=false`, restart the backend, and verify health plus
+synthetic upload/read/restart persistence. Keys never go in the repo or chat.
