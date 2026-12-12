@@ -58,7 +58,7 @@ describe('ExportSarthi API client', () => {
     )
   })
 
-  it('posts source-grounded fulfilment evidence and dated evaluation to contract 0.1.8', async () => {
+  it('posts source-grounded fulfilment evidence and dated evaluation to contract 0.1.9', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({
         id: 'obl-1',
@@ -102,7 +102,7 @@ describe('ExportSarthi API client', () => {
     )
   })
 
-  it('exposes all remaining 0.1.8 workspace module paths', async () => {
+  it('exposes all remaining 0.1.9 workspace module paths', async () => {
     const fetchMock = vi.fn().mockImplementation(async () =>
       new Response(JSON.stringify({ items: [] }), {
         status: 200,
@@ -142,5 +142,59 @@ describe('ExportSarthi API client', () => {
     expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: 'POST' })
     expect(fetchMock.mock.calls[1][0]).toContain('/documents/doc-1/extract')
     expect(fetchMock.mock.calls[2][0]).toContain('/amendments/amd-1/resolve')
+  })
+
+  it('reports both persistence health states and submits feasibility and exposure inputs', async () => {
+    const fetchMock = vi.fn().mockImplementation(async () =>
+      new Response(JSON.stringify({
+        status: 'ok',
+        service: 'exportsarthi',
+        version: '0.1.9',
+        database: 'connected',
+        storage: 'not_configured',
+      }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const health = await api.health()
+    await api.setFeasibilityPlan('ship-1', {
+      planning_date: '2026-12-01',
+      deadline: '2026-12-20',
+      tasks: [{
+        id: 'packing',
+        name: 'Pack shipment',
+        duration_days: 2,
+        provenance: 'USER_INPUT',
+        depends_on: [],
+      }],
+    })
+    await api.createPenaltyExposure('ship-1', {
+      obligation_id: 'obl-1',
+      delay_days: 3,
+    })
+
+    expect(fetchMock.mock.calls[0][0]).toContain('/health')
+    expect(health.storage).toBe('not_configured')
+    expect(fetchMock.mock.calls[1][1]).toMatchObject({
+      method: 'PUT',
+      body: JSON.stringify({
+        planning_date: '2026-12-01',
+        deadline: '2026-12-20',
+        tasks: [{
+          id: 'packing',
+          name: 'Pack shipment',
+          duration_days: 2,
+          provenance: 'USER_INPUT',
+          depends_on: [],
+        }],
+      }),
+    })
+    expect(fetchMock.mock.calls[2][1]).toMatchObject({
+      method: 'POST',
+      body: JSON.stringify({ obligation_id: 'obl-1', delay_days: 3 }),
+    })
   })
 })

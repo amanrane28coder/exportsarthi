@@ -3,6 +3,7 @@ export type HealthResponse = {
   service: string
   version: string
   database?: 'connected' | 'unavailable' | 'not_configured'
+  storage?: 'connected' | 'unavailable' | 'not_configured'
 }
 
 export type ShipmentCreate = {
@@ -70,16 +71,10 @@ export type ShipmentWorkspace = {
   documents: Document[]
   obligations: Obligation[]
   amendments: Amendment[]
-  feasibility: unknown
+  feasibility?: FeasibilityResult
   exposures: Exposure[]
   impact_graph: ImpactGraph
-  evaluation: {
-    verdict: 'ready_to_file' | 'not_ready' | 'ready_with_warnings' | 'needs_review'
-    evaluated_at: string
-    blockers: unknown[]
-    warnings: unknown[]
-    unverifiable_items: unknown[]
-  }
+  evaluation: Evaluation
 }
 
 export type Amendment = {
@@ -102,8 +97,74 @@ export type Exposure = {
 }
 
 export type ImpactGraph = {
-  nodes: Array<{ id: string; type: string; label: string; status: string }>
+  nodes: Array<{
+    id: string
+    type: string
+    label: string
+    status: string
+    metadata?: Record<string, unknown>
+  }>
   edges: Array<{ id: string; source: string; target: string; relationship: string }>
+}
+
+export type FeasibilityTask = {
+  id: string
+  name: string
+  duration_days?: number
+  provenance: 'VERIFIED' | 'TYPICAL' | 'USER_INPUT' | 'UNVERIFIABLE'
+  depends_on: string[]
+}
+
+export type FeasibilityPlanInput = {
+  planning_date: string
+  deadline: string
+  tasks: FeasibilityTask[]
+}
+
+export type FeasibilityResult = {
+  status: 'feasible' | 'at_risk' | 'infeasible' | 'unverifiable'
+  milestones: Array<Record<string, unknown>>
+  dependencies: Array<Record<string, unknown>>
+  critical_path?: string[]
+  assumptions?: string[]
+}
+
+export type RuleReplay = {
+  from_date: string
+  to_date: string
+  event_type?: string
+  changes: Array<Record<string, unknown>>
+  evaluation_before?: Evaluation
+  evaluation_after?: Evaluation
+}
+
+export type PenaltyExposureRequest = {
+  obligation_id: string
+  delay_days?: number
+}
+
+export type ExtractionResult = {
+  document_id: string
+  status: string
+  facts: Array<{
+    id: string
+    field_name: string
+    proposed_value?: unknown
+    normalized_value?: unknown
+    confidence?: number
+    verification_status: string
+    source?: Obligation['source']
+  }>
+  candidate_obligations?: Obligation[]
+  warnings?: string[]
+}
+
+export type AmendmentResolution = {
+  amendment: Amendment
+  affected_obligation_ids: string[]
+  reevaluation_required: boolean
+  impacted_node_ids?: string[]
+  impact_graph?: ImpactGraph | null
 }
 
 export type Document = {
@@ -203,11 +264,25 @@ export const api = {
       `/shipments/${encodeURIComponent(shipmentId)}/amendments`,
     ),
   getFeasibility: (shipmentId: string) =>
-    request<{ status: string; milestones: unknown[]; dependencies: unknown[]; critical_path: string[] }>(
+    request<FeasibilityResult>(
       `/shipments/${encodeURIComponent(shipmentId)}/feasibility`,
     ),
-  replayTithi: (shipmentId: string, eventDateFrom: string, eventDateTo: string) =>
-    request<unknown>(
+  setFeasibilityPlan: (shipmentId: string, payload: FeasibilityPlanInput) =>
+    request<FeasibilityResult>(
+      `/shipments/${encodeURIComponent(shipmentId)}/feasibility`,
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+    ),
+  replayTithi: (
+    shipmentId: string,
+    eventDateFrom: string,
+    eventDateTo: string,
+    eventType?: string,
+  ) =>
+    request<RuleReplay>(
       `/shipments/${encodeURIComponent(shipmentId)}/tithi/replay`,
       {
         method: 'POST',
@@ -215,12 +290,22 @@ export const api = {
         body: JSON.stringify({
           event_date_from: eventDateFrom,
           event_date_to: eventDateTo,
+          event_type: eventType || undefined,
         }),
       },
     ),
   listExposures: (shipmentId: string) =>
     request<{ items: Exposure[] }>(
       `/shipments/${encodeURIComponent(shipmentId)}/exposures`,
+    ),
+  createPenaltyExposure: (shipmentId: string, payload: PenaltyExposureRequest) =>
+    request<Exposure>(
+      `/shipments/${encodeURIComponent(shipmentId)}/exposures`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
     ),
   getImpactGraph: (shipmentId: string) =>
     request<ImpactGraph>(
@@ -247,7 +332,7 @@ export const api = {
     )
   },
   extractDocument: (shipmentId: string, documentId: string) =>
-    request<unknown>(
+    request<ExtractionResult>(
       `/shipments/${encodeURIComponent(shipmentId)}/documents/${encodeURIComponent(documentId)}/extract`,
       { method: 'POST' },
     ),
@@ -257,7 +342,7 @@ export const api = {
     decision: 'confirm_supersession' | 'reject_supersession' | 'needs_review',
     reviewerNote?: string,
   ) =>
-    request<unknown>(
+    request<AmendmentResolution>(
       `/shipments/${encodeURIComponent(shipmentId)}/amendments/${encodeURIComponent(amendmentId)}/resolve`,
       {
         method: 'POST',

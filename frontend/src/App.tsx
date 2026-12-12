@@ -1,7 +1,21 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
-import { api, type FulfilmentReviewRequest, type ShipmentCreate } from './api/client'
+import {
+  api,
+  type FeasibilityPlanInput,
+  type FulfilmentReviewRequest,
+  type ShipmentCreate,
+} from './api/client'
+import {
+  AmendmentPanel,
+  EvaluationDetails,
+  ExposurePanel,
+  FeasibilityPanel,
+  TithiPanel,
+} from './ShipmentModulePanels'
+
+const ImpactGraphPanel = lazy(() => import('./ImpactGraphPanel'))
 
 const modules = [
   { id: 'vachan', label: 'Vachan' },
@@ -164,6 +178,53 @@ function App() {
       queryClient.invalidateQueries({ queryKey: ['workspace', selectedShipmentId] })
     },
   })
+  const extractDocument = useMutation({
+    mutationFn: ({ shipmentId, documentId }: { shipmentId: string; documentId: string }) =>
+      api.extractDocument(shipmentId, documentId),
+    onSuccess: (_result, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['workspace', variables.shipmentId] })
+      queryClient.invalidateQueries({ queryKey: ['obligations', variables.shipmentId] })
+    },
+  })
+  const resolveAmendment = useMutation({
+    mutationFn: ({
+      amendmentId,
+      decision,
+      note,
+    }: {
+      amendmentId: string
+      decision: 'confirm_supersession' | 'reject_supersession' | 'needs_review'
+      note: string
+    }) => api.resolveAmendment(selectedShipmentId as string, amendmentId, decision, note || undefined),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['workspace', selectedShipmentId] })
+      queryClient.invalidateQueries({ queryKey: ['obligations', selectedShipmentId] })
+    },
+  })
+  const saveFeasibility = useMutation({
+    mutationFn: (plan: FeasibilityPlanInput) => api.setFeasibilityPlan(selectedShipmentId as string, plan),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['workspace', selectedShipmentId] })
+    },
+  })
+  const replayTithi = useMutation({
+    mutationFn: ({ shipmentId, fromDate, toDate, eventType }: {
+      shipmentId: string
+      fromDate: string
+      toDate: string
+      eventType: string
+    }) => api.replayTithi(shipmentId, fromDate, toDate, eventType || undefined),
+  })
+  const createExposure = useMutation({
+    mutationFn: ({ obligationId, delayDays }: { obligationId: string; delayDays?: number }) =>
+      api.createPenaltyExposure(selectedShipmentId as string, {
+        obligation_id: obligationId,
+        delay_days: delayDays,
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['workspace', selectedShipmentId] })
+    },
+  })
 
   const selectedShipment = shipments.data?.items.find(
     (shipment) => shipment.id === selectedShipmentId,
@@ -203,7 +264,7 @@ function App() {
             <h1>ExportSarthi</h1>
           </div>
           <div
-            className={`api-status ${health.isError ? 'offline' : health.isSuccess ? 'connected' : 'pending'}`}
+            className={`api-status ${health.isError ? 'offline' : health.data?.status === 'degraded' ? 'degraded' : health.isSuccess ? 'connected' : 'pending'}`}
             role="status"
           >
             <span aria-hidden="true" />
@@ -211,9 +272,17 @@ function App() {
               ? 'Checking API'
               : health.isError
                 ? 'API offline'
-                : 'API connected'}
+                : health.data?.status === 'degraded'
+                  ? 'API degraded'
+                  : 'API connected'}
           </div>
         </header>
+        <section className="health-details" aria-label="Backend service health" aria-live="polite">
+          <span>API: {health.isLoading ? 'checking' : health.isError ? 'unavailable' : health.data?.status ?? 'unknown'}</span>
+          <span>Database: {health.data?.database ?? 'not reported'}</span>
+          <span>Storage: {health.data?.storage ?? 'not reported'}</span>
+          {health.data?.version && <span>Contract: {health.data.version}</span>}
+        </section>
 
         <section className="shipment-bar" aria-label="Selected shipment">
           <div>
@@ -315,6 +384,23 @@ function App() {
             </span>
           </div>
         )}
+        {shipments.isLoading && <p className="muted" role="status">Loading shipments…</p>}
+        {shipments.data && shipments.data.items.length === 0 && (
+          <p className="muted">No shipments found. Create one to start a workspace.</p>
+        )}
+        {shipments.isError && (
+          <div className="notice" role="alert">
+            <strong>Shipments unavailable</strong>
+            <span>{shipments.error.message}</span>
+          </div>
+        )}
+        {createShipment.isError && (
+          <div className="notice" role="alert"><strong>Shipment was not created</strong><span>{createShipment.error.message}</span></div>
+        )}
+        {selectedShipmentId && workspace.isLoading && <p className="muted" role="status">Loading shipment workspace…</p>}
+        {selectedShipmentId && workspace.isError && (
+          <div className="notice" role="alert"><strong>Workspace unavailable</strong><span>{workspace.error.message}</span></div>
+        )}
 
         {selectedShipmentId && (
           <section className="vachan-panel" id="vachan">
@@ -328,9 +414,11 @@ function App() {
             {obligations.isError && (
               <div className="notice" role="alert">
                 <strong>Obligations unavailable</strong>
-                <span>The FastAPI obligations endpoint could not be loaded.</span>
+                <span>{obligations.error.message}</span>
               </div>
             )}
+            {decideObligation.isError && <p className="inline-error" role="alert">{decideObligation.error.message}</p>}
+            {reviewFulfilment.isError && <p className="inline-error" role="alert">{reviewFulfilment.error.message}</p>}
             {obligations.data?.items.length ? (
               <div className="obligation-list">
                 {obligations.data.items.map((obligation) => (
@@ -431,68 +519,76 @@ function App() {
                     <strong>{document.filename}</strong>
                     <span>{document.document_type}</span>
                     <span>{document.processing_status}</span>
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={extractDocument.isPending}
+                      onClick={() => extractDocument.mutate({ shipmentId: selectedShipmentId as string, documentId: document.id })}
+                    >
+                      {extractDocument.isPending && extractDocument.variables?.documentId === document.id
+                        ? 'Extracting…'
+                        : 'Extract facts'}
+                    </button>
                   </article>
                 ))}
               </div>
             ) : (
               <p className="muted">No documents have been uploaded.</p>
             )}
+            {uploadDocument.isError && <p className="inline-error" role="alert">{uploadDocument.error.message}</p>}
+            {extractDocument.isError && extractDocument.variables?.shipmentId === selectedShipmentId && <p className="inline-error" role="alert">{extractDocument.error.message}</p>}
+            {extractDocument.data && extractDocument.variables?.shipmentId === selectedShipmentId && (
+              <div className="extraction-result" aria-live="polite">
+                <h3>Extraction result · {extractDocument.data.status}</h3>
+                {extractDocument.data.warnings?.map((warning) => <p className="inline-error" key={warning}>{warning}</p>)}
+                {extractDocument.data.facts.length ? (
+                  <ul>
+                    {extractDocument.data.facts.map((fact) => (
+                      <li key={fact.id}>
+                        <strong>{fact.field_name}</strong>: {JSON.stringify(fact.proposed_value ?? fact.normalized_value ?? null)}
+                        {' · '}{fact.verification_status}
+                        {fact.source?.quoted_text ? <blockquote>{fact.source.quoted_text}</blockquote> : null}
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className="muted">The backend returned no extracted facts for this document.</p>}
+              </div>
+            )}
           </section>
         )}
 
         {selectedShipmentId && workspace.data && (
-          <section className="detail-grid" aria-label="Amendments and exposure">
-            <article className="detail-panel" id="amendments">
-              <p className="eyebrow">Amendment Intelligence</p>
-              <h2>Version timeline</h2>
-              {workspace.data.amendments.length ? (
-                <div className="timeline-list">
-                  {workspace.data.amendments.map((amendment) => (
-                    <div className="timeline-row" key={amendment.id}>
-                      <span>{amendment.resolution_status}</span>
-                      <strong>{amendment.id}</strong>
-                      <small>{amendment.received_at}</small>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="muted">No amendment records in the workspace.</p>
-              )}
-            </article>
-
-            <article className="detail-panel" id="exposure">
-              <p className="eyebrow">Money-at-Risk Ledger</p>
-              <h2>Financial exposure</h2>
-              {workspace.data.exposures.length ? (
-                <div className="exposure-list">
-                  {workspace.data.exposures.map((exposure) => (
-                    <div className="exposure-row" key={exposure.id}>
-                      <strong>{exposure.exposure_type}</strong>
-                      <span>{exposure.currency ?? 'Currency unspecified'} · {exposure.amount ?? 'Unpriced'}</span>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="muted">No priced or unpriced exposure items recorded.</p>
-              )}
-            </article>
-          </section>
-        )}
-
-        {selectedShipmentId && workspace.data && (
-          <section className="detail-panel" id="impact">
-            <p className="eyebrow">Shipment Impact Graph</p>
-            <h2>Backend dependency graph</h2>
-            <p className="muted">
-              {workspace.data.impact_graph.nodes.length} node(s) · {workspace.data.impact_graph.edges.length} edge(s)
-            </p>
-            <div className="graph-list">
-              {workspace.data.impact_graph.nodes.slice(0, 12).map((node) => (
-                <span key={node.id}>
-                  {node.label} · {node.status}
-                </span>
-              ))}
-            </div>
+          <section className="detail-grid" aria-label="Shipment module workflows">
+            <AmendmentPanel
+              amendments={workspace.data.amendments}
+              onResolve={(amendmentId, decision, note) => resolveAmendment.mutate({ amendmentId, decision, note })}
+              pending={resolveAmendment.isPending}
+              error={resolveAmendment.error}
+            />
+            <FeasibilityPanel
+              result={workspace.data.feasibility}
+              onSave={(plan) => saveFeasibility.mutate(plan)}
+              pending={saveFeasibility.isPending}
+              error={saveFeasibility.error}
+            />
+            <TithiPanel
+              onReplay={(fromDate, toDate, eventType) =>
+                replayTithi.mutate({ shipmentId: selectedShipmentId, fromDate, toDate, eventType })
+              }
+              result={replayTithi.variables?.shipmentId === selectedShipmentId ? replayTithi.data : undefined}
+              pending={replayTithi.isPending}
+              error={replayTithi.variables?.shipmentId === selectedShipmentId ? replayTithi.error : null}
+            />
+            <ExposurePanel
+              exposures={workspace.data.exposures}
+              obligations={workspace.data.obligations}
+              onCreate={(obligationId, delayDays) => createExposure.mutate({ obligationId, delayDays })}
+              pending={createExposure.isPending}
+              error={createExposure.error}
+            />
+            <Suspense fallback={<p className="muted" role="status">Loading interactive shipment graph…</p>}>
+              <ImpactGraphPanel graph={workspace.data.impact_graph} />
+            </Suspense>
           </section>
         )}
 
@@ -527,8 +623,14 @@ function App() {
 
         <section className="final-panel" id="final">
           <p className="eyebrow">Final readiness</p>
-          <h2>Awaiting evaluation</h2>
-          <p className="muted">Create or open a shipment to run the canonical evaluation.</p>
+          <h2>{workspace.data ? workspace.data.evaluation.verdict.replaceAll('_', ' ') : 'Awaiting evaluation'}</h2>
+          {workspace.data ? (
+            <>
+              <p>{workspace.data.evaluation.blockers.length} blocker(s) · {workspace.data.evaluation.warnings.length} warning(s) · {workspace.data.evaluation.unverifiable_items.length} unverifiable item(s)</p>
+              <EvaluationDetails evaluation={workspace.data.evaluation} />
+            </>
+          ) : <p className="muted">Create or open a shipment to run the canonical evaluation.</p>}
+          {evaluateShipment.isError && <p className="inline-error" role="alert">{evaluateShipment.error.message}</p>}
         </section>
       </main>
     </div>

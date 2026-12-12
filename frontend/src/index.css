@@ -169,6 +169,10 @@ h3 {
   background: #b3261e;
 }
 
+.api-status.degraded span {
+  background: #b46b12;
+}
+
 .readiness {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 220px;
@@ -498,6 +502,206 @@ h3 {
   font-size: 12px;
 }
 
+.health-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: -4px 0 16px;
+  color: #53646c;
+  font-size: 12px;
+}
+
+.health-details span {
+  border: 1px solid #ddd8cc;
+  border-radius: 999px;
+  background: #fff;
+  padding: 5px 9px;
+}
+
+.module-form {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.module-form label {
+  display: grid;
+  gap: 5px;
+  color: #40525b;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.module-form input,
+.module-form select {
+  min-width: 0;
+  min-height: 42px;
+  border: 1px solid #cfc8b8;
+  border-radius: 7px;
+  background: #fff;
+  padding: 8px 10px;
+  color: #17252d;
+}
+
+.module-form button,
+.document-row button {
+  min-height: 40px;
+  justify-self: start;
+  border: 0;
+  border-radius: 7px;
+  background: #147a67;
+  color: #fff;
+  font-weight: 700;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+
+.module-form button.secondary,
+.document-row button.secondary {
+  border: 1px solid #147a67;
+  background: #fff;
+  color: #147a67;
+}
+
+.module-form button:disabled,
+.document-row button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.span-two {
+  grid-column: span 2;
+}
+
+.task-row {
+  min-width: 0;
+  border: 1px solid #e7e2d7;
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.task-row legend {
+  color: #53646c;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.text-button {
+  color: #8c3029 !important;
+  background: transparent !important;
+  padding-left: 0 !important;
+}
+
+.amendment-card,
+.exposure-card {
+  border: 1px solid #e7e2d7;
+  border-radius: 8px;
+  padding: 10px;
+}
+
+.change-list {
+  margin: 8px 0;
+  padding-left: 20px;
+  color: #53646c;
+  font-size: 13px;
+}
+
+.schedule-summary {
+  display: grid;
+  gap: 8px;
+}
+
+.schedule-summary > strong {
+  text-transform: uppercase;
+}
+
+.status-infeasible {
+  color: #a32720;
+}
+
+.status-at_risk,
+.status-unverifiable {
+  color: #8a5a00;
+}
+
+.status-feasible {
+  color: #147a67;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+th,
+td {
+  border-bottom: 1px solid #e7e2d7;
+  padding: 8px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.replay-result,
+.extraction-result {
+  margin-top: 14px;
+  border-top: 1px solid #e7e2d7;
+  padding-top: 12px;
+}
+
+.replay-result pre {
+  max-height: 260px;
+  overflow: auto;
+  border-radius: 8px;
+  background: #f5f4ef;
+  padding: 12px;
+  font-size: 12px;
+}
+
+.extraction-result li {
+  margin-bottom: 8px;
+}
+
+.inline-error {
+  margin: 4px 0;
+  color: #a32720;
+  font-size: 13px;
+}
+
+.flow-canvas {
+  height: 440px;
+  border: 1px solid #ddd8cc;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.flow-canvas .react-flow__node {
+  font-size: 12px;
+}
+
+.selected-node,
+.evaluation-details {
+  margin-top: 10px;
+  color: #53646c;
+  font-size: 13px;
+}
+
 :focus-visible {
   outline: 3px solid #e49b4a;
   outline-offset: 2px;
@@ -533,6 +737,14 @@ h3 {
   .detail-grid,
   .upload-form {
     grid-template-columns: 1fr;
+  }
+
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .span-two {
+    grid-column: auto;
   }
 }
 
@@ -600,5 +812,13 @@ h3 {
 
   .evaluation-action {
     grid-template-columns: 1fr;
+  }
+
+  .document-row {
+    grid-template-columns: 1fr;
+  }
+
+  .flow-canvas {
+    height: 340px;
   }
 }
