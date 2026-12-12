@@ -233,7 +233,8 @@ multi-user/production use.
 
 ## Latest commit
 Persistence adapter implementation: `3de755c`.
-Post-merge baseline verified: `481c0a8`; continuation changes are pending commit.
+Post-merge baseline verified: `481c0a8`.
+Post-merge ingestion/smoke-test slice: `2202f0e`.
 Documentation reset commit: `7a6f1af`.
 Implementation commit/push: `2f362c1`, `348b11a` pushed to `Working-branch`.
 Vachan slice commit/push: `eba2e1a`.
@@ -269,6 +270,7 @@ both migrations. Do not claim live connectivity until it passes.
 ACKNOWLEDGED: frontend React/Vite foundation commits `ada38e9` and `cf26b20`; local tests, build and lint passed.
 
 HANDOFF: READY
+<<<<<<< HEAD
 Commit SHA: `3de755c`.
 Feature completed: SQLAlchemy PostgreSQL repository, private Supabase Storage adapter, multi-record transactions, demo-mode selection and restart/API persistence tests.
 Files changed: `backend/app/main.py`, `backend/app/models.py`, `backend/app/repository.py`, `backend/app/persistence.py`, `backend/app/storage.py`, `backend/tests/test_persistence.py`, `supabase/migrations/002_persistent_module_records.sql`, `docs/contracts/openapi.yaml`, `backend/.env.example`, `HUMAN_ACTIONS.md`, this status file.
@@ -301,7 +303,7 @@ Remaining human step (Aman): copy the Session pooler `SUPABASE_DB_URL`
 synthetic upload/read/restart persistence. Keys never go in the repo or chat.
 
 HANDOFF: READY
-Commit SHA: pending tested post-merge continuation commit.
+Commit SHA: `8c0a03f`.
 Feature completed: Supabase SDK compatibility, hermetic test configuration, explicit PDF/CSV/XLS/XLSX no-extraction behavior, and rollback-safe live smoke-test command.
 Files changed: `backend/app/main.py`, `backend/app/document_formats.py`, `backend/app/persistence.py`, `backend/app/supabase_smoke_test.py`, `backend/tests/test_api.py`, `backend/tests/test_persistence.py`, `backend/pyproject.toml`, `backend/.env.example`, `docs/contracts/openapi.yaml`, this status file.
 Tests: backend 51 passed; OpenAPI 0.1.10 valid; frontend 5 passed, build and lint passed.
