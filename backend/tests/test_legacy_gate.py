@@ -66,6 +66,15 @@ def test_obligation_quotes_are_exact_and_keep_character_spans():
         assert obligation.fulfilment_status == "unverifiable"
 
 
+def test_penalty_quote_keeps_decimal_percentage_intact():
+    source = "A penalty of 0.5% per day applies for late delivery. Quantity: 5,000 pieces."
+    obligations = propose_obligations(uuid4(), source)
+    financial = [o for o in obligations if o.obligation_type == "financial"]
+    assert len(financial) == 1
+    assert financial[0].source.quoted_text == "A penalty of 0.5% per day applies for late delivery."
+    assert source[financial[0].source.start_character:financial[0].source.end_character] == financial[0].source.quoted_text
+
+
 def test_quote_verification_rejects_invented_text():
     assert verify_quotation("No partial shipment permitted.", "No partial shipment permitted.")
     assert not verify_quotation("No partial shipment permitted.", "Partial shipment is acceptable.")
