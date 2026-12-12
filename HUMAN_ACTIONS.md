@@ -10,9 +10,9 @@ Status values: NOT_STARTED, READY_FOR_HUMAN, DONE, BLOCKED, NOT_REQUIRED.
 
 | Variable / credential | Required? | Used by | Human action | Status |
 |---|---|---|---|---|
-| SUPABASE_URL | Required for connected Supabase | FastAPI backend | Create/select project and copy project URL into private backend env/deployment secrets | NOT_STARTED |
-| SUPABASE_DB_URL | Required if backend uses direct PostgreSQL/SQLAlchemy | FastAPI only | Obtain database connection string/password from Supabase and store privately | NOT_STARTED |
-| SUPABASE_SECRET_KEY or SUPABASE_SERVICE_ROLE_KEY | Only if backend uses privileged Supabase API/Storage SDK; choose one | FastAPI only | Obtain server-side key and store privately; never expose in browser | NOT_STARTED |
+| SUPABASE_URL | Required when `DEMO_MODE=false` | FastAPI backend | Copy the project URL into ignored `backend/.env` or backend deployment secrets | READY_FOR_HUMAN |
+| SUPABASE_DB_URL | Required when `DEMO_MODE=false` | FastAPI + SQLAlchemy | Copy the PostgreSQL Session pooler URI from Supabase Connect; keep it private in `backend/.env` or backend deployment secrets | READY_FOR_HUMAN |
+| SUPABASE_SECRET_KEY or SUPABASE_SERVICE_ROLE_KEY | One required when `DEMO_MODE=false` | FastAPI Storage adapter only | Configure one server-side key in `backend/.env` or backend deployment secrets; never expose it in browser code | READY_FOR_HUMAN |
 | AI_PROVIDER_API_KEY | OPTIONAL; no key required for deterministic engine/fixture demo | FastAPI only | Select a provider first, then create key | NOT_REQUIRED until provider selected |
 | OCR vendor key | OPTIONAL; local Docling/docTR may not need a hosted key | Backend only | Approve paid OCR vendor only if required | NOT_REQUIRED |
 | VITE_API_BASE_URL | Required for deployed frontend | React/Vite public config | Set to deployed FastAPI URL | NOT_STARTED |
@@ -31,14 +31,13 @@ Status values: NOT_STARTED, READY_FOR_HUMAN, DONE, BLOCKED, NOT_REQUIRED.
 |---|---|---|
 | Create/select Supabase organisation/project | Account ownership, billing and region choice | NOT_STARTED |
 | Choose region and set database password | Private account decision/secret | NOT_STARTED |
-| Copy Project URL and DB connection string into ignored backend env | Private account configuration | NOT_STARTED |
-| Create private Storage bucket named shipment-documents, or approve agent migration/script | Project-level storage setup | NOT_STARTED |
-| Review/enable RLS and Storage policies | Security approval on real project | NOT_STARTED |
-| Authenticate Supabase CLI and link remote project | Human login/MFA/project access | NOT_STARTED |
-| Review and apply remote migrations | Remote database mutation | NOT_STARTED |
-| Test upload/read/delete permissions with synthetic files | Confirm deployed policies | NOT_STARTED |
+| Copy Project URL, Session pooler URI and one server-only key into ignored backend env | Private account configuration; see `backend/.env.example` | READY_FOR_HUMAN |
+| Create a private Storage bucket named `shipment-documents` | Supabase Dashboard → Storage → New bucket; leave Public bucket disabled | READY_FOR_HUMAN |
+| Review RLS and Storage policies | The app accesses data only through FastAPI; browser access to privileged tables/bucket is not supported | READY_FOR_HUMAN |
+| Apply database migrations in order | Review and run `supabase/migrations/001_initial_export_sarthi.sql`, then `002_persistent_module_records.sql`, in the Supabase SQL Editor | READY_FOR_HUMAN |
+| Test upload/read/delete permissions with synthetic files | Start FastAPI with `DEMO_MODE=false`; use synthetic files only and verify the bucket remains private | READY_FOR_HUMAN |
 
-Backend agent writes versioned SQL migrations under supabase/migrations and documents exact commands. Human authenticates, links the project and approves remote application. Do not test with customer documents.
+The backend uses direct PostgreSQL through SQLAlchemy (`SUPABASE_DB_URL`) as its single database access method. Supabase Storage uses the server-side Supabase SDK. Keep `DEMO_MODE=true` for the deterministic in-memory path; no credentials are needed in that mode. Live database and Storage behavior has not been verified against a human-owned project. Do not test with customer documents.
 
 ## C. AI provider selection
 
@@ -79,12 +78,13 @@ Deployment providers are not selected. Do not silently choose a paid platform.
 
 ## F. Open human decisions
 - [ ] Confirm whether Supabase Auth is needed for hackathon or whether synthetic demo can run in restricted demo mode.
-- [ ] Confirm primary DB access method: direct PostgreSQL via SUPABASE_DB_URL or Supabase client API. Backend must recommend one.
-- [ ] Confirm private Storage upload path: FastAPI-mediated upload or approved signed-upload flow.
+- [x] Primary DB access method: direct PostgreSQL via `SUPABASE_DB_URL` and SQLAlchemy.
+- [x] Private Storage upload path: FastAPI-mediated upload to a private bucket.
 - [ ] Select AI provider only if needed.
 - [ ] Select frontend and backend hosting providers.
 - [ ] Approve paid services, OCR vendors or model use.
 - [ ] Approve real-document use and retention policy.
+- [ ] Before production or multi-user use, implement and review user authentication, shipment-level authorization, tenant isolation, and retention/deletion policy. The current API is not authenticated and is not production-ready.
 
 ## G. Agent update protocol
 When an agent encounters a human-only task:

@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Query
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.config import get_settings
 from app.domain.legacy_gate import evaluate_legacy_gate
@@ -31,14 +32,15 @@ from app.models import (
     SourceReference,
     RuleReplayInput,
 )
-from app.repository import InMemoryRepository
+from app.persistence import build_repository
+from app.storage import DocumentStorageError
 from app.domain.vachan import verify_quotation
 
 
 settings = get_settings()
-repository = InMemoryRepository()
+repository = build_repository(settings)
 
-app = FastAPI(title="ExportSarthi API", version="0.1.8")
+app = FastAPI(title="ExportSarthi API", version="0.1.9")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[origin.strip() for origin in settings.cors_origins.split(",")],
@@ -208,16 +210,32 @@ def shipment_impact_graph(shipment: Shipment, evaluation: Evaluation | None = No
     )
 
 
+def read_document_content(document_id: UUID) -> bytes | None:
+    try:
+        return repository.get_document_content(document_id)
+    except DocumentStorageError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={"error": "document_storage_unavailable", "message": str(exc)},
+        ) from exc
+
+
 @app.get("/api/v1/health")
 def health():
-    database = "unavailable" if settings.supabase_db_url else "not_configured"
-    if settings.demo_mode and not settings.supabase_db_url:
-        database = "not_configured"
+    try:
+        database = "connected" if repository.check_connection() else "not_configured"
+    except SQLAlchemyError:
+        database = "unavailable"
+    try:
+        storage = "connected" if repository.check_storage() else "not_configured"
+    except DocumentStorageError:
+        storage = "unavailable"
     return {
-        "status": "ok",
+        "status": "degraded" if "unavailable" in {database, storage} else "ok",
         "service": "exportsarthi-fastapi",
-        "version": "0.1.8",
+        "version": "0.1.9",
         "database": database,
+        "storage": storage,
     }
 
 
@@ -243,10 +261,11 @@ def get_shipment(shipment_id: UUID):
 
 @app.patch("/api/v1/shipments/{shipment_id}")
 def update_shipment(shipment_id: UUID, payload: ShipmentPatch):
-    shipment = repository.update_shipment(shipment_id, payload.model_dump(exclude_unset=True))
-    if not shipment:
-        raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Shipment was not found"})
-    repository.add_evaluation(shipment_id, evaluate_with_exposures(shipment))
+    with repository.transaction():
+        shipment = repository.update_shipment(shipment_id, payload.model_dump(exclude_unset=True))
+        if not shipment:
+            raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Shipment was not found"})
+        repository.add_evaluation(shipment_id, evaluate_with_exposures(shipment))
     return shipment
 
 
@@ -307,8 +326,9 @@ def set_feasibility(shipment_id: UUID, payload: FeasibilityPlanInput):
             status_code=422,
             detail={"error": "invalid_dependency_graph", "message": str(exc)},
         ) from exc
-    saved = repository.set_feasibility(shipment_id, result)
-    repository.add_evaluation(shipment_id, evaluate_with_exposures(shipment))
+    with repository.transaction():
+        saved = repository.set_feasibility(shipment_id, result)
+        repository.add_evaluation(shipment_id, evaluate_with_exposures(shipment))
     return saved
 
 
@@ -363,7 +383,7 @@ def create_penalty_exposure(shipment_id: UUID, payload: PenaltyExposureRequest):
     if obligation.confirmation_status != "confirmed":
         raise HTTPException(status_code=409, detail={"error": "obligation_not_confirmed", "message": "Only human-confirmed buyer clauses can be priced"})
 
-    content = repository.get_document_content(UUID(obligation.source.document_id))
+    content = read_document_content(UUID(obligation.source.document_id))
     if content is None:
         raise HTTPException(status_code=422, detail={"error": "source_unavailable", "message": "Original clause source is unavailable"})
     try:
@@ -407,8 +427,9 @@ def create_penalty_exposure(shipment_id: UUID, payload: PenaltyExposureRequest):
         verification_status=verification_status,
         calculation_provenance="USER_INPUT" if payload.delay_days is not None else None,
     )
-    saved = repository.add_exposure(shipment_id, exposure)
-    repository.add_evaluation(shipment_id, evaluate_with_exposures(shipment))
+    with repository.transaction():
+        saved = repository.add_exposure(shipment_id, exposure)
+        repository.add_evaluation(shipment_id, evaluate_with_exposures(shipment))
     return saved
 
 
@@ -443,9 +464,27 @@ async def upload_document(
         processing_status="uploaded",
         uploaded_at=now,
     )
-    repository.add_document(shipment_id, document)
-    repository.store_document_content(document.id, content)
+    try:
+        repository.add_document_with_content(shipment_id, document, content)
+    except DocumentStorageError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={"error": "document_storage_unavailable", "message": str(exc)},
+        ) from exc
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={"error": "document_metadata_unavailable", "message": "Document metadata could not be persisted"},
+        ) from exc
     return document
+
+
+@app.get("/api/v1/shipments/{shipment_id}/audit-events")
+def list_audit_events(shipment_id: UUID):
+    shipment = repository.get_shipment(shipment_id)
+    if not shipment:
+        raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Shipment was not found"})
+    return {"items": repository.list_audit_events(shipment_id)}
 
 
 @app.post("/api/v1/shipments/{shipment_id}/documents/{document_id}/extract")
@@ -456,7 +495,7 @@ async def extract_document(shipment_id: UUID, document_id: UUID):
     document = next((item for item in repository.list_documents(shipment_id) if item.id == document_id), None)
     if not document:
         raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Document was not found"})
-    content = repository.get_document_content(document_id)
+    content = read_document_content(document_id)
     if content is None:
         raise HTTPException(status_code=422, detail={"error": "source_unavailable", "message": "Original document bytes are unavailable"})
     if document.mime_type == "application/pdf":
@@ -475,22 +514,23 @@ async def extract_document(shipment_id: UUID, document_id: UUID):
             detail={"error": "extraction_failed", "message": "Document is not valid UTF-8 text"},
         ) from exc
 
-    existing = [
-        obligation
-        for obligation in repository.list_obligations(shipment_id)
-        if obligation.source.document_id == str(document_id)
-    ]
-    if existing:
-        candidate_obligations = existing
-    else:
-        candidate_obligations = [
-            repository.add_obligation(shipment_id, obligation)
-            for obligation in propose_obligations(document_id, original_text)
+    with repository.transaction():
+        existing = [
+            obligation
+            for obligation in repository.list_obligations(shipment_id)
+            if obligation.source.document_id == str(document_id)
         ]
-    if not any(item.source_document_id == document_id for item in repository.list_amendments(shipment_id)):
-        amendment = create_amendment_candidate(shipment_id, document, original_text, candidate_obligations)
-        if amendment:
-            repository.add_amendment(shipment_id, amendment)
+        if existing:
+            candidate_obligations = existing
+        else:
+            candidate_obligations = [
+                repository.add_obligation(shipment_id, obligation)
+                for obligation in propose_obligations(document_id, original_text)
+            ]
+        if not any(item.source_document_id == document_id for item in repository.list_amendments(shipment_id)):
+            amendment = create_amendment_candidate(shipment_id, document, original_text, candidate_obligations)
+            if amendment:
+                repository.add_amendment(shipment_id, amendment)
     return {
         "document_id": str(document_id),
         "status": "needs_review" if candidate_obligations else "extracted",
@@ -577,54 +617,55 @@ def resolve_amendment(shipment_id: UUID, amendment_id: UUID, payload: AmendmentD
     if not amendment:
         raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Amendment was not found"})
 
-    affected_obligation_ids: list[str] = []
-    if payload.decision == "confirm_supersession":
-        if not amendment.candidate_supersession:
-            raise HTTPException(
-                status_code=409,
-                detail={"error": "needs_review", "message": "Amendment has no unambiguous prior obligation to supersede"},
-            )
-        prior = repository.set_obligation_status(
-            shipment_id,
-            amendment.candidate_supersession,
-            "superseded",
-        )
-        if not prior:
-            raise HTTPException(status_code=409, detail={"error": "stale_amendment", "message": "Prior obligation no longer exists"})
-        affected_obligation_ids.append(str(prior.id))
-        for change in amendment.changed_fields:
-            proposed_id = change.get("proposed_obligation_id")
-            if proposed_id:
-                updated = repository.set_obligation_status(shipment_id, UUID(proposed_id), "confirmed")
-                if updated:
-                    affected_obligation_ids.append(str(updated.id))
-        updated_amendment = amendment.model_copy(update={
-            "confirmed_supersession": amendment.candidate_supersession,
-            "resolution_status": "confirmed",
-        })
-    elif payload.decision == "reject_supersession":
-        updated_amendment = amendment.model_copy(update={"resolution_status": "rejected"})
-    else:
-        updated_amendment = amendment.model_copy(update={"resolution_status": "needs_review"})
-
-    repository.update_amendment(shipment_id, updated_amendment)
-    impacted_node_ids: list[str] = []
-    impact_graph = None
-    if affected_obligation_ids:
-        shipment = repository.get_shipment(shipment_id)
-        if shipment:
-            repository.add_evaluation(shipment_id, evaluate_with_exposures(shipment))
-            impact_graph = shipment_impact_graph(shipment)
-            try:
-                impacted_node_ids = trace_impacts(
-                    impact_graph,
-                    [f"obligation:{affected_obligation_ids[0]}"],
-                )
-            except ImpactGraphError as exc:
+    with repository.transaction():
+        affected_obligation_ids: list[str] = []
+        if payload.decision == "confirm_supersession":
+            if not amendment.candidate_supersession:
                 raise HTTPException(
                     status_code=409,
-                    detail={"error": "impact_graph_invalid", "message": str(exc)},
-                ) from exc
+                    detail={"error": "needs_review", "message": "Amendment has no unambiguous prior obligation to supersede"},
+                )
+            prior = repository.set_obligation_status(
+                shipment_id,
+                amendment.candidate_supersession,
+                "superseded",
+            )
+            if not prior:
+                raise HTTPException(status_code=409, detail={"error": "stale_amendment", "message": "Prior obligation no longer exists"})
+            affected_obligation_ids.append(str(prior.id))
+            for change in amendment.changed_fields:
+                proposed_id = change.get("proposed_obligation_id")
+                if proposed_id:
+                    updated = repository.set_obligation_status(shipment_id, UUID(proposed_id), "confirmed")
+                    if updated:
+                        affected_obligation_ids.append(str(updated.id))
+            updated_amendment = amendment.model_copy(update={
+                "confirmed_supersession": amendment.candidate_supersession,
+                "resolution_status": "confirmed",
+            })
+        elif payload.decision == "reject_supersession":
+            updated_amendment = amendment.model_copy(update={"resolution_status": "rejected"})
+        else:
+            updated_amendment = amendment.model_copy(update={"resolution_status": "needs_review"})
+
+        repository.update_amendment(shipment_id, updated_amendment)
+        impacted_node_ids: list[str] = []
+        impact_graph = None
+        if affected_obligation_ids:
+            shipment = repository.get_shipment(shipment_id)
+            if shipment:
+                repository.add_evaluation(shipment_id, evaluate_with_exposures(shipment))
+                impact_graph = shipment_impact_graph(shipment)
+                try:
+                    impacted_node_ids = trace_impacts(
+                        impact_graph,
+                        [f"obligation:{affected_obligation_ids[0]}"],
+                    )
+                except ImpactGraphError as exc:
+                    raise HTTPException(
+                        status_code=409,
+                        detail={"error": "impact_graph_invalid", "message": str(exc)},
+                    ) from exc
     return {
         "amendment": updated_amendment,
         "affected_obligation_ids": affected_obligation_ids,
@@ -639,17 +680,18 @@ def decide_obligation(shipment_id: UUID, obligation_id: UUID, payload: dict):
     decision = payload.get("decision")
     if decision not in {"confirm", "reject"}:
         raise HTTPException(status_code=422, detail={"error": "validation_error", "message": "Decision must be confirm or reject"})
-    obligation = repository.update_obligation(
-        shipment_id,
-        obligation_id,
-        decision,
-        payload.get("reviewer_note"),
-    )
-    if not obligation:
-        raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Obligation was not found"})
-    shipment = repository.get_shipment(shipment_id)
-    if shipment:
-        repository.add_evaluation(shipment_id, evaluate_with_exposures(shipment))
+    with repository.transaction():
+        obligation = repository.update_obligation(
+            shipment_id,
+            obligation_id,
+            decision,
+            payload.get("reviewer_note"),
+        )
+        if not obligation:
+            raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Obligation was not found"})
+        shipment = repository.get_shipment(shipment_id)
+        if shipment:
+            repository.add_evaluation(shipment_id, evaluate_with_exposures(shipment))
     return obligation
 
 
@@ -685,7 +727,7 @@ def review_obligation_fulfilment(
             status_code=422,
             detail={"error": "evidence_extraction_unavailable", "message": "PDF text/layout extraction is not configured"},
         )
-    content = repository.get_document_content(evidence_document.id)
+    content = read_document_content(evidence_document.id)
     if content is None:
         raise HTTPException(status_code=422, detail={"error": "source_unavailable", "message": "Original evidence bytes are unavailable"})
     try:
@@ -737,15 +779,16 @@ def review_obligation_fulfilment(
         end_character=end,
         quoted_text=payload.quoted_text,
     )
-    reviewed = repository.review_obligation_fulfilment(
-        shipment_id,
-        obligation_id,
-        payload.status,
-        evidence,
-        datetime.now(timezone.utc),
-        payload.reviewer_note,
-    )
-    if not reviewed:
-        raise HTTPException(status_code=404, detail={"error": "obligation_not_found", "message": "Obligation was not found"})
-    repository.add_evaluation(shipment_id, evaluate_with_exposures(shipment))
+    with repository.transaction():
+        reviewed = repository.review_obligation_fulfilment(
+            shipment_id,
+            obligation_id,
+            payload.status,
+            evidence,
+            datetime.now(timezone.utc),
+            payload.reviewer_note,
+        )
+        if not reviewed:
+            raise HTTPException(status_code=404, detail={"error": "obligation_not_found", "message": "Obligation was not found"})
+        repository.add_evaluation(shipment_id, evaluate_with_exposures(shipment))
     return reviewed

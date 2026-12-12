@@ -104,6 +104,16 @@ class ExtractedFact(BaseModel):
     source: SourceReference
 
 
+class AuditEvent(BaseModel):
+    id: UUID = Field(default_factory=uuid4)
+    shipment_id: UUID | None = None
+    event_type: str
+    previous_value: Any = None
+    new_value: Any = None
+    actor: str = "service"
+    timestamp: datetime
+
+
 class Obligation(BaseModel):
     id: UUID = Field(default_factory=uuid4)
     obligation_type: str

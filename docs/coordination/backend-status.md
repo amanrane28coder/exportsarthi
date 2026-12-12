@@ -11,7 +11,7 @@ Status at stack/coordination reset: **the previous Node/Fastify experiment is no
 A prior Copilot report describes Node/Fastify + SQLite work on main in commits b1cb7a3, 0877100 and d083b76. Subsequent commits restored main to an earlier state. The inspected Working-branch tree does not contain that Node backend or API contract. Do not build on it as the production backend. Reuse domain ideas only after inspection and deliberate implementation in Python.
 
 ## Current phase
-PHASE 8 — Integrated readiness and source-grounded fulfilment review.
+PHASE 9 — Persistent PostgreSQL repository and private document Storage adapter.
 
 ## Required migration approach
 1. Inspect original index.html rules and README.
@@ -25,6 +25,24 @@ PHASE 8 — Integrated readiness and source-grounded fulfilment review.
 Python 3.12.9 is available through the local user installation; the repository
 has a Python virtual environment under `backend/.venv`.
 
+Persistence continuation:
+- Added a SQLAlchemy Core PostgreSQL repository for canonical shipment records,
+  documents, extracted facts, obligations, amendments, feasibility plans,
+  statutory rules, exposures, evaluations and append-only audit events.
+- Kept the in-memory repository as the deterministic test/demo adapter.
+- Added private Supabase Storage integration for original bytes with generated
+  object keys and compensating object cleanup if metadata persistence fails.
+- Added migration 002 for amendments, feasibility plans, evaluations and audit
+  events. Existing migration 001 remains the source for canonical tables.
+- Added nested transaction support and wrapped multi-record API operations so
+  domain state, evaluations and audit events roll back together.
+- Added `DEMO_MODE` selection and fail-fast validation of live Supabase
+  configuration. Updated `.env.example` and HUMAN_ACTIONS.md with setup steps
+  and the selected direct PostgreSQL/SQLAlchemy access method.
+- Added restart, Storage metadata/access, rollback, missing-credential, demo
+  mode and API upload/error tests. SQLite is test-only; no SQLite production
+  path was introduced.
+
 Completed in this phase:
 - FastAPI/Pydantic application scaffold.
 - Canonical shipment and evidence/evaluation Pydantic models.
@@ -32,11 +50,12 @@ Completed in this phase:
 - Legacy gate port preserving IEC, AD Code, GST LUT/IGST, RCMC and destination/product checks.
 - Health, shipment create/read/update/list/workspace, evaluate and document/upload/Vachan-list endpoints.
 - Exact-quotation Vachan proposal helper; proposals remain proposed and unverifiable until human confirmation.
-- In-memory repository/test adapter; no claim of Supabase production persistence.
+- In-memory repository remains available for deterministic demo and tests.
 - Initial Supabase PostgreSQL migration with canonical tables and RLS enabled.
-- Private `shipment-documents` Storage remains blocked on human project/bucket setup.
+- Private `shipment-documents` Storage adapter is implemented; live project and
+  private-bucket setup remain blocked on human actions.
 - Vachan extraction now consumes uploaded UTF-8 TXT/CSV/EML bytes in the clearly
-  labelled in-memory demo adapter, verifies exact sentence quotes and character
+  labelled demo path, verifies exact sentence quotes and character
   spans, creates idempotent proposed obligations, and supports human confirm/reject.
 - PDF files are accepted as document metadata but extraction explicitly reports
   that a PDF text/layout adapter is not configured.
@@ -139,17 +158,16 @@ Completed in this phase:
 
 ## Tests
 Executed on Python 3.12.9:
-- `backend/.venv/Scripts/python.exe -m pytest -q`
-- Result: 35 passed after all six module slices, integrated evaluation and
-  source-grounded fulfilment review.
+- `backend/.venv/Scripts/python.exe -m pytest backend/tests -q`
+- Result: 45 passed, including persistent repository and Storage adapter tests.
 - `npx --yes @apidevtools/swagger-cli validate docs/contracts/openapi.yaml`
-- Result: valid OpenAPI 3.1 document.
+- Result: valid OpenAPI 3.1 document at version 0.1.9.
 - Verified pulled frontend commits `ada38e9` and `cf26b20`:
   `npm test -- --run` (1 passed), `npm run build`, and `npm run lint` passed.
 
 ## API/schema
 Backend owns docs/contracts/openapi.yaml.
-Contract version: 0.1.8.
+Contract version: 0.1.9.
 Current capability: health, canonical shipment CRUD/list/workspace,
 deterministic evaluation, document upload metadata, Vachan candidate creation
 from supported text uploads, exact source spans, and human confirm/reject.
@@ -161,15 +179,30 @@ penalty calculation and unpriced risk are implemented. The graph now connects
 the current in-memory canonical domain records and supports bounded impact
 tracing. The evaluation aggregates confirmed obligations, feasibility, dated
 Tithi and exposure outcomes. Automated evidence semantics, authenticated
-reviewer identity, verified incentive data, remote persistence and frontend
+reviewer identity, verified incentive data, live remote persistence and frontend
 integration remain outstanding. The
 human review API verifies evidence quotations/spans but does not infer whether
-the evidence semantically satisfies an obligation.
+the evidence semantically satisfies an obligation. Persistent storage has only
+been verified with local SQLite-backed adapter tests and fake Storage; live
+Supabase connectivity and deployment remain unverified.
 
-## Supabase decision still required
-Use Supabase PostgreSQL as managed database and private Supabase Storage for originals. Decide and document one primary DB access path: direct PostgreSQL/SQLAlchemy via SUPABASE_DB_URL or Supabase client API. Do not create two competing persistence stacks.
+## Supabase configuration and production gate
+The selected access path is direct PostgreSQL through SQLAlchemy using
+`SUPABASE_DB_URL`; the server-side Supabase SDK is used only for private
+Storage. `DEMO_MODE=true` selects the in-memory repository. `DEMO_MODE=false`
+requires `SUPABASE_DB_URL`, `SUPABASE_URL`, and one server-side
+`SUPABASE_SECRET_KEY` or `SUPABASE_SERVICE_ROLE_KEY`.
+
+The human must create a project, configure the private `shipment-documents`
+bucket, apply migrations 001 and 002, and verify live reads/writes. Do not claim
+live persistence or production readiness before that verification. The API
+currently has no user authentication or shipment-level authorization; those
+and tenant isolation must be implemented and security-reviewed before
+multi-user/production use.
 
 ## Latest commit
+Persistence continuation changes are currently uncommitted; update this entry
+with the tested slice commit SHA after commit.
 Documentation reset commit: `7a6f1af`.
 Implementation commit/push: `2f362c1`, `348b11a` pushed to `Working-branch`.
 Vachan slice commit/push: `eba2e1a`.
@@ -186,21 +219,26 @@ Update HUMAN_ACTIONS.md when Supabase project creation, credentials, CLI login, 
 
 ## Blockers
 - No Supabase project credentials have been provided.
+- Live PostgreSQL/Storage and migrations have not been tested against a
+  human-owned Supabase project.
+- User authentication, shipment authorization and tenant isolation are not
+  implemented; do not expose this API as a production multi-user service.
 - No AI provider has been selected; deterministic mode must work without one.
 - No deployment provider has been selected.
 - Live PostgreSQL and private Supabase Storage cannot be claimed until the human project/CLI actions in `HUMAN_ACTIONS.md` are completed.
 
 ## Next action
-Next backend phase: implement and test the production Supabase PostgreSQL and
-private Storage adapters after human project setup, credentials and policy
-review are complete. Coordinate frontend integration of contract 0.1.8 first.
+Next backend phase: after the human creates/configures Supabase, apply both
+migrations and run live synthetic upload/read/restart checks. Coordinate the
+frontend handoff to contract 0.1.9; frontend status should acknowledge the
+updated health and document-upload persistence behavior.
 
 ACKNOWLEDGED: frontend React/Vite foundation commits `ada38e9` and `cf26b20`; local tests, build and lint passed.
 
 HANDOFF: READY
-Commit SHA: `6df4c98`
-Feature completed: authoritative aggregate plus exact-source human fulfilment review, append-only review history and evidence-to-obligation graph links.
-Files changed: `backend/app/main.py`, `backend/app/models.py`, `backend/app/repository.py`, `backend/app/domain/impact_graph.py`, `backend/tests/test_api.py`, `docs/contracts/openapi.yaml`, this status file.
-Tests: `backend/.venv/Scripts/python.exe -m pytest -q` — 35 passed; `npx --yes @apidevtools/swagger-cli validate docs/contracts/openapi.yaml` — valid.
-API contract version: 0.1.8.
-Next action required from other agent: consume `/obligations/{obligation_id}/fulfilment-review`, render its evidence/review history, submit dated evaluation requests and display populated workspace findings/graph. The endpoint verifies source quotation, while a human reviewer remains responsible for the satisfaction judgment.
+Commit SHA: pending tested persistence slice commit.
+Feature completed: SQLAlchemy PostgreSQL repository, private Supabase Storage adapter, multi-record transactions, demo-mode selection and restart/API persistence tests.
+Files changed: `backend/app/main.py`, `backend/app/models.py`, `backend/app/repository.py`, `backend/app/persistence.py`, `backend/app/storage.py`, `backend/tests/test_persistence.py`, `supabase/migrations/002_persistent_module_records.sql`, `docs/contracts/openapi.yaml`, `backend/.env.example`, `HUMAN_ACTIONS.md`, this status file.
+Tests: `backend/.venv/Scripts/python.exe -m pytest backend/tests -q` — 45 passed; `npx --yes @apidevtools/swagger-cli validate docs/contracts/openapi.yaml` — valid.
+API contract version: 0.1.9.
+Next action required from other agent: acknowledge contract 0.1.9, confirm the frontend health/status and upload error behavior, and integrate the populated persistent workspace using the existing typed API client. Live Supabase use remains blocked on the human project and credentials.

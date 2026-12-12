@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExportSarthi API
-  version: 0.1.8
+  version: 0.1.9
   description: Initial shared contract for React/Vite frontend and FastAPI backend. Backend is authoritative for business decisions.
 servers:
   - url: http://localhost:8000/api/v1
@@ -132,6 +132,7 @@ paths:
               schema: {$ref: "#/components/schemas/Document"}
         "413": {description: File too large}
         "415": {description: Unsupported file type}
+        "503": {description: Private Storage or metadata persistence unavailable}
   /shipments/{shipment_id}/documents/{document_id}/extract:
     parameters:
       - $ref: "#/components/parameters/ShipmentId"
@@ -422,6 +423,7 @@ components:
         service: {type: string}
         version: {type: string}
         database: {type: string, enum: [connected, unavailable, not_configured]}
+        storage: {type: string, enum: [connected, unavailable, not_configured]}
     ShipmentCreate:
       type: object
       required: [buyer_name, product_description, destination_country]
