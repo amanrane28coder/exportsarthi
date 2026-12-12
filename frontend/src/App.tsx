@@ -374,7 +374,23 @@ function App() {
               <div>
                 <p className="eyebrow">Module</p>
                 <h3>{module.label}</h3>
-                <p>Waiting for a selected shipment and backend workspace payload.</p>
+                <p>
+                  {!workspace.data
+                    ? 'Waiting for a selected shipment and backend workspace payload.'
+                    : module.id === 'vachan'
+                      ? `${workspace.data.obligations.length} obligation(s)`
+                      : module.id === 'amendments'
+                        ? `${workspace.data.amendments.length} amendment(s)`
+                        : module.id === 'feasibility'
+                          ? `${typeof workspace.data.feasibility === 'object' && workspace.data.feasibility && 'status' in workspace.data.feasibility
+                              ? String(workspace.data.feasibility.status)
+                              : 'Status unavailable'}`
+                          : module.id === 'tithi'
+                            ? 'Replay uses dated rule findings from the backend'
+                            : module.id === 'exposure'
+                              ? `${workspace.data.exposures.length} exposure item(s)`
+                              : `${workspace.data.impact_graph.nodes.length} nodes · ${workspace.data.impact_graph.edges.length} edges`}
+                </p>
               </div>
             </article>
           ))}

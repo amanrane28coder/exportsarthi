@@ -101,4 +101,27 @@ describe('ExportSarthi API client', () => {
       expect.objectContaining({ method: 'POST' }),
     )
   })
+
+  it('exposes all remaining 0.1.8 workspace module paths', async () => {
+    const fetchMock = vi.fn().mockImplementation(async () =>
+      new Response(JSON.stringify({ items: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    await api.listAmendments('ship-1')
+    await api.listExposures('ship-1')
+    await api.getImpactGraph('ship-1')
+    await api.listAuditEvents('ship-1')
+    await api.replayTithi('ship-1', '2026-12-12', '2027-01-01')
+
+    expect(fetchMock).toHaveBeenCalledTimes(5)
+    expect(fetchMock.mock.calls[0][0]).toContain('/shipments/ship-1/amendments')
+    expect(fetchMock.mock.calls[1][0]).toContain('/shipments/ship-1/exposures')
+    expect(fetchMock.mock.calls[2][0]).toContain('/shipments/ship-1/impact-graph')
+    expect(fetchMock.mock.calls[3][0]).toContain('/shipments/ship-1/audit-events')
+    expect(fetchMock.mock.calls[4][0]).toContain('/shipments/ship-1/tithi/replay')
+  })
 })

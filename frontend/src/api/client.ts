@@ -82,6 +82,30 @@ export type ShipmentWorkspace = {
   }
 }
 
+export type Amendment = {
+  id: string
+  received_at: string
+  resolution_status: 'proposed' | 'confirmed' | 'rejected' | 'needs_review'
+  changed_fields?: Array<Record<string, unknown>>
+  candidate_supersession?: string
+  confirmed_supersession?: string
+}
+
+export type Exposure = {
+  id: string
+  exposure_type: 'confirmed_exposure' | 'unpriced_risk' | 'unverified_incentive' | 'verified_incentive'
+  currency: string | null
+  amount: string | null
+  formula: string
+  verification_status: string
+  calculation_provenance?: string
+}
+
+export type ImpactGraph = {
+  nodes: Array<{ id: string; type: string; label: string; status: string }>
+  edges: Array<{ id: string; source: string; target: string; relationship: string }>
+}
+
 const baseUrl =
   import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '') ??
   'http://localhost:8000/api/v1'
@@ -164,5 +188,37 @@ export const api = {
           event_type: eventType,
         }),
       },
+    ),
+  listAmendments: (shipmentId: string) =>
+    request<{ items: Amendment[] }>(
+      `/shipments/${encodeURIComponent(shipmentId)}/amendments`,
+    ),
+  getFeasibility: (shipmentId: string) =>
+    request<{ status: string; milestones: unknown[]; dependencies: unknown[]; critical_path: string[] }>(
+      `/shipments/${encodeURIComponent(shipmentId)}/feasibility`,
+    ),
+  replayTithi: (shipmentId: string, eventDateFrom: string, eventDateTo: string) =>
+    request<unknown>(
+      `/shipments/${encodeURIComponent(shipmentId)}/tithi/replay`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          event_date_from: eventDateFrom,
+          event_date_to: eventDateTo,
+        }),
+      },
+    ),
+  listExposures: (shipmentId: string) =>
+    request<{ items: Exposure[] }>(
+      `/shipments/${encodeURIComponent(shipmentId)}/exposures`,
+    ),
+  getImpactGraph: (shipmentId: string) =>
+    request<ImpactGraph>(
+      `/shipments/${encodeURIComponent(shipmentId)}/impact-graph`,
+    ),
+  listAuditEvents: (shipmentId: string) =>
+    request<{ items: Array<{ id: string; event_type: string; timestamp: string }> }>(
+      `/shipments/${encodeURIComponent(shipmentId)}/audit-events`,
     ),
 }
