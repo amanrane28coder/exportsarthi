@@ -28,3 +28,13 @@ describe('live events + csv preview', () => {
     expect(screen.getByText('create')).toBeTruthy()
   })
 })
+
+import { EmailIngest } from './OperationsPanel'
+describe('automatic email ingestion', () => {
+  it('offers .eml/.txt upload with no manual typing', () => {
+    render(<EmailIngest onFile={()=>{}} result="Extracted automatically: procurement_delay" />)
+    expect(screen.getByText(/Automatic update from email/)).toBeTruthy()
+    expect(screen.getByText(/No typing/)).toBeTruthy()
+    expect(screen.getByText(/Extracted automatically/)).toBeTruthy()
+  })
+})

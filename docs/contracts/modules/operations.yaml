@@ -27,3 +27,7 @@ paths:
     post: {summary: Confirm event, apply change, persist impact report + audit, responses: {'200': {description: Event + impact report}}}
   /api/v1/shipments/{shipment_id}/operations/events/{event_id}/reject:
     post: {summary: Reject event, no record change, responses: {'200': {description: Rejected event}}}
+  /api/v1/shipments/{shipment_id}/operations/events/ingest-email:
+    post: {summary: Upload .eml/.txt supplier/buyer email, auto-extract PENDING event with evidence quote, responses: {'201': {description: Event + sender/subject/extraction}, '422': {description: NEEDS_REVIEW or unsupported file}}}
+  /api/v1/shipments/{shipment_id}/operations/public-feeds/status:
+    get: {summary: DGFT/CBIC public-feed registry, NEEDS_REVIEW, no fabricated data, responses: {'200': {description: Feeds with source/as-of}}}

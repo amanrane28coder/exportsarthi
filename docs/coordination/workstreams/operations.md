@@ -30,3 +30,15 @@ Frontend: pending inbox with evidence before/after + confirm/reject, report-live
 CSV file/paste preview table + confirm import, provenance/source/as-of badges, refresh after
 confirm. Webhook not added (event create endpoint is the ingestion point; signed partner
 webhook is follow-up). Tests: backend 68/68, frontend 14/14, build+lint clean.
+
+Automatic email ingestion (Dec 12): POST /operations/events/ingest-email accepts
+.eml/.txt supplier/buyer email, deterministically extracts record type, delay
+shift or revised date, sender, source timestamp and verbatim evidence sentence
+(backend/app/modules/operations/email_ingest.py); creates PENDING event with
+provenance UNVERIFIABLE — no manual typing, human confirms in inbox, confirm
+propagates graph/slack/critical path. Ambiguous/absent signal = NEEDS_REVIEW
+error, never guessed. Manual report-live-update form removed from UI.
+Sample: docs/coordination/workstreams/sample-supplier-delay-email.eml (simulated).
+Public feeds: GET /operations/public-feeds/status lists DGFT/CBIC sources as
+NEEDS_REVIEW, last_polled_at null — honest stub, no fabricated rule data.
+Tests: backend 70/70, frontend 15/15, build+lint clean.

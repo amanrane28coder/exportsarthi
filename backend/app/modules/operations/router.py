@@ -1,5 +1,7 @@
 from uuid import UUID
-from fastapi import APIRouter, HTTPException
+from datetime import date, datetime, timezone
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from .email_ingest import extract_event
 from .engine import OperationsError, build_operational_graph, calculate_feasibility
 from .models import CsvImportRequest, OperationalEventCreate, OperationalRecordCreate, ScheduleRequest, SimulateRequest
 from .store import OperationsStore
@@ -35,6 +37,40 @@ def build_router(repository) -> APIRouter:
         event = guard(lambda: store.create_event(shipment_id, payload))
         repository.record_audit_event(shipment_id, "operational_event_received", new_value=event.model_dump(mode="json"))
         return event
+    @router.post("/events/ingest-email", status_code=201)
+    async def ingest_email(shipment_id: UUID, file: UploadFile = File(...),
+                           planning_date: date | None = Form(None), deadline: date | None = Form(None)):
+        """Automatic ingestion: .eml/.txt supplier/buyer email -> PENDING event.
+        No manual data entry; extraction is evidence-verified, human confirms."""
+        shipment(shipment_id)
+        name = file.filename or ""
+        if not name.lower().endswith((".eml", ".txt")):
+            raise HTTPException(422, detail={"error": "unsupported_email_file",
+                "message": "Upload a .eml or .txt supplier/buyer email"})
+        content = await file.read()
+        if not content:
+            raise HTTPException(422, detail={"error": "empty_file", "message": "Uploaded email is empty"})
+        extracted = guard(lambda: extract_event(content, name, store.list_records(shipment_id),
+                                                planning_date, deadline))
+        event = guard(lambda: store.create_event(shipment_id, extracted["payload"]))
+        repository.record_audit_event(shipment_id, "operational_event_email_ingested",
+                                      new_value=event.model_dump(mode="json"))
+        return {"event": event, "sender": extracted["sender"], "subject": extracted["subject"],
+                "record_type": extracted["record_type"], "extraction": extracted["extraction"],
+                "needs_review": True}
+    @router.get("/public-feeds/status")
+    def public_feeds_status(shipment_id: UUID):
+        """Public-feed registry. Honest stub: sources listed, nothing fetched or
+        invented; any future poll result lands as NEEDS_REVIEW, never auto-applied."""
+        shipment(shipment_id)
+        return {"checked_at": datetime.now(timezone.utc).isoformat(), "feeds": [
+            {"name": "DGFT notifications", "source": "https://www.dgft.gov.in",
+             "status": "NEEDS_REVIEW", "last_polled_at": None,
+             "note": "Poller not yet enabled; no rule data is fabricated"},
+            {"name": "CBIC customs notifications", "source": "https://www.cbic.gov.in",
+             "status": "NEEDS_REVIEW", "last_polled_at": None,
+             "note": "Poller not yet enabled; no rule data is fabricated"},
+        ]}
     @router.get("/events")
     def list_events(shipment_id: UUID, status: str | None = None):
         shipment(shipment_id); return {"items": store.list_events(shipment_id, status)}

@@ -112,3 +112,43 @@ def test_csv_preview_no_write_and_atomic_import(tmp_path):
     with pytest.raises(OperationsError): store.import_csv(SID, csv_text+"p1,procurement,Dup,1,,x\n", "upload.csv")
     assert store.list_records(SID)==[]
     assert [i.external_id for i in store.import_csv(SID, csv_text, "upload.csv")]==["p1","p2"]
+
+SAMPLE_EML = b"""From: Supplier Ops <ops@supplier.example>
+To: exports@buyer.example
+Subject: Fabric dispatch update (simulated sample)
+Date: Sat, 12 Dec 2026 18:30:00 +0530
+Content-Type: text/plain; charset=utf-8
+
+Hello team,
+Fabric dispatch is delayed by 4 days due to dyeing backlog.
+We will confirm the revised dispatch shortly.
+Regards, Supplier Ops (simulated sample, not a real supplier)
+"""
+
+def test_email_auto_extract_pending_then_confirm(tmp_path):
+    from app.modules.operations.email_ingest import extract_event, parse_email
+    store = OperationsStore(str(tmp_path/"ops.json"))
+    for item in chain():
+        store.add_record(SID, OperationalRecordCreate(**item.model_dump(exclude={"id","shipment_id","created_at","updated_at"})))
+    parsed = parse_email(SAMPLE_EML, "supplier-delay.eml")
+    assert "ops@supplier.example" in parsed["sender"] and parsed["source_timestamp"] is not None
+    out = extract_event(SAMPLE_EML, "supplier-delay.eml", store.list_records(SID),
+                        planning_date=date(2026,1,5), deadline=date(2026,1,20))
+    payload = out["payload"]
+    assert payload.record_external_id == "procurement" and payload.shift_days == 4
+    assert "delayed by 4 days" in payload.evidence and payload.provenance == "UNVERIFIABLE"
+    ev = store.create_event(SID, payload)
+    assert ev.status == "PENDING"
+    result = store.confirm_event(SID, ev.id)
+    assert "production" in result["impact_report"]["affected_external_ids"]
+
+def test_email_revised_date_and_needs_review(tmp_path):
+    from app.modules.operations.email_ingest import extract_event
+    store = OperationsStore(str(tmp_path/"ops.json"))
+    for item in chain():
+        store.add_record(SID, OperationalRecordCreate(**item.model_dump(exclude={"id","shipment_id","created_at","updated_at"})))
+    txt = b"From: a@b.example\nSubject: update\n\nProcurement dispatch revised to 9 January 2026.\n"
+    out = extract_event(txt, "update.txt", store.list_records(SID))
+    assert out["payload"].shift_days == 4  # planned 5 Jan -> 9 Jan
+    with pytest.raises(OperationsError):
+        extract_event(b"Hello, all good here.", "x.txt", store.list_records(SID))

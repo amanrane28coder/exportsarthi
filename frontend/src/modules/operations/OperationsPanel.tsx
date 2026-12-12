@@ -26,6 +26,14 @@ export function EventsInbox({ events, onConfirm, onReject }: { events: OpsEvent[
     </article>)}
   </div>
 }
+export function EmailIngest({ onFile, result }: { onFile:(f:File)=>void; result?:string }) {
+  return <div><h3>Automatic update from email</h3>
+    <p>Upload a supplier/buyer .eml or .txt email — the delay, record, sender and evidence quote are extracted automatically. No typing. It lands in the inbox below for your confirmation.</p>
+    <label>supplier/buyer email file<input type="file" accept=".eml,.txt,message/rfc822,text/plain"
+      onChange={e=>{ const f=e.target.files?.[0]; if(f) onFile(f) }} /></label>
+    {result && <p aria-live="polite">{result}</p>}
+  </div>
+}
 export type CsvPreview = { rows:Array<{external_id:string;record_type:string;name:string;action:string;provenance:string;source:string}>; errors:Array<{row:number;error:string}>; valid:boolean; create_count:number }
 export function CsvPreviewTable({ preview }: { preview: CsvPreview }) {
   return <div><p>CSV preview: {preview.create_count} to create{preview.valid?'':' — fix duplicates/errors before import'}</p>
@@ -49,7 +57,7 @@ export default function OperationsPanel({ shipmentId }: { shipmentId: string }) 
   const [events, setEvents] = useState<OpsEvent[]>([])
   const [csvText, setCsvText] = useState('')
   const [csvPreview, setCsvPreview] = useState<CsvPreview | null>(null)
-  const [eventForm, setEventForm] = useState({ record_external_id:'', event_type:'supplier_delay', shift_days:'4', source:'supplier email', evidence:'' })
+  const [emailResult, setEmailResult] = useState('')
   const [error, setError] = useState('')
   const [form, setForm] = useState({ external_id: '', record_type: 'procurement', name: '', duration_days: '1', depends_on: '', planned_start: '', source: 'user input' })
   const [plan, setPlan] = useState(() => ({ planning_date: new Date().toISOString().slice(0,10), deadline: '', shift_days: '4', record_external_id: '' }))
@@ -92,15 +100,16 @@ export default function OperationsPanel({ shipmentId }: { shipmentId: string }) 
     <EventsInbox events={events}
       onConfirm={id=>run(async()=>{ await call(`/shipments/${shipmentId}/operations/events/${id}/confirm`,{method:'POST'}); await refreshEvents(); if(plan.deadline) await calculate(); else await refreshGraph() })}
       onReject={id=>run(async()=>{ await call(`/shipments/${shipmentId}/operations/events/${id}/reject`,{method:'POST'}); await refreshEvents() })} />
-    <form onSubmit={e=>{e.preventDefault(); run(async()=>{ await call(`/shipments/${shipmentId}/operations/events`,{method:'POST',body:JSON.stringify({record_external_id:eventForm.record_external_id,event_type:eventForm.event_type,shift_days:Number(eventForm.shift_days),source:eventForm.source,evidence:eventForm.evidence,provenance:'USER_INPUT',planning_date:plan.planning_date,deadline:plan.deadline||null})}); await refreshEvents() })}}>
-      <h3>Report live update</h3>
-      <label>record<input required value={eventForm.record_external_id} onChange={e=>setEventForm({...eventForm,record_external_id:e.target.value})} /></label>
-      <label>event type<input required value={eventForm.event_type} onChange={e=>setEventForm({...eventForm,event_type:e.target.value})} /></label>
-      <label>shift days<input type="number" value={eventForm.shift_days} onChange={e=>setEventForm({...eventForm,shift_days:e.target.value})} /></label>
-      <label>source<input required value={eventForm.source} onChange={e=>setEventForm({...eventForm,source:e.target.value})} /></label>
-      <label>evidence quote<input value={eventForm.evidence} onChange={e=>setEventForm({...eventForm,evidence:e.target.value})} /></label>
-      <button type="submit">Send to inbox</button>
-    </form>
+    <EmailIngest result={emailResult} onFile={f=>run(async()=>{
+      const fd = new FormData(); fd.append('file', f)
+      if(plan.planning_date) fd.append('planning_date', plan.planning_date)
+      if(plan.deadline) fd.append('deadline', plan.deadline)
+      const res = await fetch(`${base()}/shipments/${shipmentId}/operations/events/ingest-email`, { method:'POST', body: fd })
+      if(!res.ok){ const d = await res.json().catch(()=>null); throw new Error(d?.detail?.message || `Email ingest ${res.status}`) }
+      const r = await res.json()
+      setEmailResult(`Extracted automatically: ${r.event.event_type} on ${r.event.record_external_id}, shift ${r.event.shift_days} days, from ${r.sender || 'unknown sender'} — pending your confirmation below.`)
+      await refreshEvents()
+    })} />
     <div><h3>CSV import</h3>
       <label>CSV file<input type="file" accept=".csv,text/csv" onChange={async e=>{ const f=e.target.files?.[0]; if(f){ setCsvText(await f.text()); setCsvPreview(null) } }} /></label>
       <label>or paste CSV<textarea value={csvText} onChange={e=>{setCsvText(e.target.value); setCsvPreview(null)}} placeholder="external_id,record_type,name,duration_days,depends_on,planned_start,provenance,source" /></label>
