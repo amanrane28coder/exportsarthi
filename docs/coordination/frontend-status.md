@@ -117,7 +117,10 @@ Next action required from backend agent: implement Supabase human setup/producti
   - `npm run build` — passed; build reports a non-blocking upstream `react-compiler-runtime` directive warning.
   - `npm run lint` — passed without warnings.
   - `git diff --check` — passed.
-  - Browser smoke check: new shell and distinct health labels rendered; FastAPI on localhost:8000 was unavailable, so live API end-to-end validation could not be completed.
+  - Live demo: started FastAPI with `DEMO_MODE=true` and local CORS only; health returned contract 0.1.9 with database and Storage `not_configured`.
+  - Browser workflow: created a synthetic shipment, loaded its canonical workspace/evaluation/graph, saved a feasibility task via PUT, and verified the returned feasible schedule, critical path, slack, graph and evaluation refresh.
+  - Browser workflow: submitted a dated Tithi replay with event type; backend returned before/after evaluations and zero rule changes because the demo catalogue has no verified rules.
+  - Supabase persistence was not exercised; no Supabase key or `.env` value was read or used.
 - API contract: OpenAPI 3.1.0 / 0.1.9. Backend remains authoritative.
 - Post-merge plan: `docs/coordination/POST_MERGE_EXECUTION_PLAN.md` was not present in the fetched checkout; implementation followed the current team sync and OpenAPI contract.
 - Secrets: local root `.env` remains ignored and was not opened, copied or staged. Supabase privileged keys must remain backend-only.
@@ -129,4 +132,4 @@ Feature completed: contract 0.1.9 health, amendment, feasibility, Tithi, exposur
 Files changed: frontend-owned files listed above.
 Tests: 10 frontend tests passed; build and lint passed.
 API contract version: 0.1.9.
-Next action required from backend agent: verify the frontend against a running demo FastAPI service, confirm health database/Storage values and the current PUT feasibility / POST exposure / extraction response payloads, then report any schema mismatch in backend status.
+Next action required from backend agent: verify the frontend's remaining amendment resolution, document extraction and penalty-exposure paths against the demo API; confirm response schemas and report any mismatch in backend status.
