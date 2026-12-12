@@ -1,43 +1,68 @@
 # Frontend Agent Status
 
-Status at stack/coordination reset: **frontend implementation has not yet been verified from a pushed commit**.
-
-- Role: Frontend Principal Engineer.
-- Active branch: Working-branch.
-- Target stack: React + Vite + TypeScript.
-- Owned paths: frontend application, frontend lockfile/tests and this file.
-- Required reading: AGENTS.md, TEAM_SYNC.md, HUMAN_ACTIONS.md, docs/agents/frontend-agent-prompt.md and docs/contracts/openapi.yaml.
-
-## Baseline
-The inspected GitHub Working-branch tree contained the original index.html prototype and no committed React/Vite application. A teammate has reportedly started locally; do not overwrite uncommitted work. Fetch the latest branch and inspect the local working tree before changes.
-
-## Current phase
-PHASE 0 — repository inspection, frontend scaffold/status verification and independent workspace shell.
+- Date: 2026-12-12
+- Role: Frontend Principal Engineer
+- Active branch: Working-branch
+- Phase: PHASE 0/1 — React/Vite foundation and independent workspace shell
+- Target stack: React 19 + Vite 8 + TypeScript
+- Last pulled remote commit before this phase: a241403
 
 ## Completed
-No frontend functionality is claimed as complete by this status report.
+- Established `frontend/` as a React/Vite/TypeScript application.
+- Replaced the Vite starter screen with the ExportSarthi shipment workspace shell.
+- Added navigation for Overview, Vachan, Amendments, Feasibility, Tithi, Exposure, Impact Graph and Final Readiness.
+- Added a typed API client seam based on `docs/contracts/openapi.yaml`.
+- Added API health/error states; the UI does not fabricate shipment verdicts or live backend data.
+- Added the React Query provider and responsive desktop/mobile layout.
 
 ## Files created/modified
-None recorded yet.
+- `frontend/package.json`
+- `frontend/package-lock.json`
+- `frontend/src/App.tsx`
+- `frontend/src/App.test.tsx`
+- `frontend/src/api/client.ts`
+- `frontend/src/index.css`
+- `frontend/src/main.tsx`
+- `frontend/vite.config.ts`
+- `frontend/.env.example` remains the public frontend configuration template.
+- `docs/coordination/frontend-status.md`
 
 ## Packages installed
 | Package | Version | Purpose | Licence |
 |---|---|---|---|
-| None reported | — | — | — |
+| react / react-dom | 19.3.1 | UI runtime | MIT |
+| vite | 8.4.2 | Frontend build/dev tool | MIT |
+| typescript | ~7.0.2 | Static types | Apache-2.0 |
+| @tanstack/react-query | 5.108.7 | Server-state cache and requests | MIT |
+| react-hook-form | 7.93.0 | Future review/form workflows | MIT |
+| react-router-dom | 7.18.7 | Future route/state workflows | MIT |
+| @xyflow/react | 13.1.0 | Future real shipment impact graph | MIT |
+| vitest | 5.1.2 | Component/unit tests | MIT |
+| @testing-library/react / user-event | 16.3.3 / 14.6.15 | Accessible component tests | MIT |
+| jsdom | 31.2.0 | Browser-like test environment | MIT |
 
 ## Tests
-Not yet reported.
+- Red: workspace test failed against the Vite starter as expected.
+- Green: `npm test -- --run` — 1 test passed.
+- `npm run build` — passed.
+- `npm run lint` — passed.
+- Automated test only covers the readiness identity and six module destinations at this phase.
 
 ## API/schema
-Consume docs/contracts/openapi.yaml. Backend owns the contract. Frontend calls FastAPI and must not use privileged Supabase keys or connect UI components directly to privileged DB tables.
+- Contract version: OpenAPI 3.1.0 / implementation contract 0.1.1.
+- API client is contract-shaped and currently exposes health, shipment listing and workspace retrieval.
+- Backend owns all business decisions and remains the integration authority.
+- No endpoint implementation or live shipment response is claimed.
 
 ## Latest commit
-Documentation reset commit will be recorded after push.
+- Implementation commit: pending in this handoff.
+- Push status: pending.
 
 ## Blockers / human actions
-- Confirm the locally started frontend state and report commit SHA.
-- Supabase Auth is optional and not approved yet.
-- Frontend hosting is not selected.
+- Supabase project credentials and database access are not available.
+- Frontend and backend deployment providers are not selected.
+- Backend health and shipment APIs have not been implemented in this branch.
 
 ## Next action
-Inspect local branch and uncommitted work, pull updated instructions, establish/verify React + Vite + TypeScript structure, then create a typed API client against the committed contract.
+- Backend Agent: implement the health endpoint and first shipment/workspace slice matching OpenAPI 0.1.1.
+- Frontend Agent: after pull/fetch, connect shipment listing/opening and workspace data to the typed client, then build Vachan vertically.
