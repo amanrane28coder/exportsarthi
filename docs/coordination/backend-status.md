@@ -11,7 +11,7 @@ Status at stack/coordination reset: **the previous Node/Fastify experiment is no
 A prior Copilot report describes Node/Fastify + SQLite work on main in commits b1cb7a3, 0877100 and d083b76. Subsequent commits restored main to an earlier state. The inspected Working-branch tree does not contain that Node backend or API contract. Do not build on it as the production backend. Reuse domain ideas only after inspection and deliberate implementation in Python.
 
 ## Current phase
-PHASE 4 — Promise-to-Physical Feasibility scheduling.
+PHASE 5 — Tithi effective-dated rule replay.
 
 ## Required migration approach
 1. Inspect original index.html rules and README.
@@ -51,6 +51,15 @@ Completed in this phase:
   dates, slack, critical path and provenance-aware statuses.
 - Cycles, self-dependencies and missing prerequisite IDs are rejected; unknown
   durations produce `unverifiable`, and `TYPICAL` durations are labelled `at_risk`.
+- Added typed statutory-rule records with HS/destination scope, inclusive
+  effective dates, source URL, notification reference, verification date and
+  verified/disputed/stale source status.
+- Tithi replay compares both explicit event dates, reports newly applicable and
+  expired rules, and appends source-cited UNVERIFIABLE findings to each dated
+  evaluation until required evidence is actually verified.
+- No production rule seed data has been added. Tests use explicitly synthetic
+  `example.invalid` fixture rules; the live catalogue remains empty rather than
+  asserting unverified legal applicability.
 - OpenAPI contract updated to version 0.1.2 with additive legacy registration fields.
 - Direct PostgreSQL/SQLAlchemy via `SUPABASE_DB_URL` is recommended as the primary database access path.
   Storage should use the server-only Supabase SDK and private bucket.
@@ -74,6 +83,8 @@ Completed in this phase:
 - Feasibility input/output models, repository methods, PUT/GET API and OpenAPI
   update to 0.1.3.
 - `backend/tests/test_feasibility.py`
+- `backend/app/domain/tithi.py`, Tithi models/repository/API/tests, and
+  OpenAPI update to 0.1.4.
 
 ## Packages installed
 | Package | Version | Purpose | Licence |
@@ -92,19 +103,20 @@ Completed in this phase:
 ## Tests
 Executed on Python 3.12.9:
 - `backend/.venv/Scripts/python.exe -m pytest -q`
-- Result: 18 passed after Vachan, Amendment Intelligence and feasibility flows.
+- Result: 23 passed after Vachan, Amendment Intelligence, feasibility and Tithi flows.
 - `npx --yes @apidevtools/swagger-cli validate docs/contracts/openapi.yaml`
 - Result: valid OpenAPI 3.1 document.
 
 ## API/schema
 Backend owns docs/contracts/openapi.yaml.
-Contract version: 0.1.3.
+Contract version: 0.1.4.
 Current capability: health, canonical shipment CRUD/list/workspace,
 deterministic evaluation, document upload metadata, Vachan candidate creation
 from supported text uploads, exact source spans, and human confirm/reject.
 Amendment candidate timeline, ambiguity protection, explicit supersession
 resolution and reevaluation are also implemented. Feasibility scheduling
-supports explicit user planning inputs. Effective-dated Tithi replay, financial
+supports explicit user planning inputs. Tithi date replay and source tracking
+are implemented, but no real rule data is verified/seeded. Financial
 calculations and real graph traversal remain to be completed.
 
 ## Supabase decision still required
@@ -116,6 +128,7 @@ Implementation commit/push: `2f362c1`, `348b11a` pushed to `Working-branch`.
 Vachan slice commit/push: `eba2e1a`.
 Amendment slice commit/push: `7bc676f`.
 Feasibility slice commit/push: `8119a87`.
+Tithi slice commit/push: pending.
 
 ## Human actions
 Update HUMAN_ACTIONS.md when Supabase project creation, credentials, CLI login, migrations, hosting, AI provider key or sponsor access is needed.
@@ -127,15 +140,15 @@ Update HUMAN_ACTIONS.md when Supabase project creation, credentials, CLI login, 
 - Live PostgreSQL and private Supabase Storage cannot be claimed until the human project/CLI actions in `HUMAN_ACTIONS.md` are completed.
 
 ## Next action
-Next backend phase: implement effective-dated statutory replay. Supabase live
-persistence remains blocked until human
-project credentials and review are available; retain the explicit demo adapter
-meanwhile.
+Next backend phase: implement Money-at-Risk with Decimal arithmetic and
+evidence-backed clause linkage, then build real graph nodes from canonical
+records. Supabase live persistence remains blocked until human project
+credentials and review are available; retain the explicit demo adapter meanwhile.
 
-HANDOFF: READY
-Commit SHA: `8119a87`
-Feature completed: validated user-supplied task DAG and provenance-aware backward feasibility schedule.
-Files changed: `backend/app/domain/feasibility.py`, `backend/app/models.py`, `backend/app/repository.py`, `backend/app/main.py`, `backend/tests/test_feasibility.py`, `backend/tests/test_api.py`, `docs/contracts/openapi.yaml`, this status file.
-Tests: `backend/.venv/Scripts/python.exe -m pytest -q` — 18 passed.
-API contract version: 0.1.3 (additive PUT on existing feasibility path).
-Next action required from other agent: frontend may add user-input planning dates/tasks using `PUT /shipments/{shipment_id}/feasibility`; GET returns schedule and provenance or explicit UNVERIFIABLE state.
+HANDOFF: READY after Tithi slice push
+Commit SHA: pending
+Feature completed: effective-dated, scope-aware Tithi replay with evidence abstention and source citations.
+Files changed: `backend/app/domain/tithi.py`, `backend/app/models.py`, `backend/app/repository.py`, `backend/app/main.py`, `backend/tests/test_tithi.py`, `backend/tests/test_api.py`, OpenAPI 0.1.4, Supabase rule table migration, this status file.
+Tests: `backend/.venv/Scripts/python.exe -m pytest -q` — 23 passed; contract validation passed.
+API contract version: 0.1.4.
+Next action required from other agent: frontend may integrate `POST /shipments/{shipment_id}/tithi/replay`; no active rule data is returned until a source-verified ruleset is configured.

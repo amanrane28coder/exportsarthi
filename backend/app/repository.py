@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import Protocol
 from uuid import UUID, uuid4
 
-from app.models import Amendment, Document, Evaluation, Obligation, Shipment
+from app.models import Amendment, Document, Evaluation, Obligation, Shipment, StatutoryRule
 
 
 class Repository(Protocol):
@@ -24,6 +24,8 @@ class Repository(Protocol):
     def set_obligation_status(self, shipment_id: UUID, obligation_id: UUID, status: str) -> Obligation | None: ...
     def set_feasibility(self, shipment_id: UUID, result: dict) -> dict: ...
     def get_feasibility(self, shipment_id: UUID) -> dict | None: ...
+    def add_statutory_rule(self, rule: StatutoryRule) -> StatutoryRule: ...
+    def list_statutory_rules(self) -> list[StatutoryRule]: ...
 
 
 class InMemoryRepository:
@@ -35,6 +37,7 @@ class InMemoryRepository:
         self.evaluations: dict[UUID, list[Evaluation]] = {}
         self.amendments: dict[UUID, list[Amendment]] = {}
         self.feasibility: dict[UUID, dict] = {}
+        self.statutory_rules: dict[str, StatutoryRule] = {}
 
     def list_shipments(self, search: str | None = None, limit: int = 20) -> list[Shipment]:
         values = list(self.shipments.values())
@@ -139,3 +142,10 @@ class InMemoryRepository:
 
     def get_feasibility(self, shipment_id: UUID) -> dict | None:
         return self.feasibility.get(shipment_id)
+
+    def add_statutory_rule(self, rule: StatutoryRule) -> StatutoryRule:
+        self.statutory_rules[rule.id] = rule
+        return rule
+
+    def list_statutory_rules(self) -> list[StatutoryRule]:
+        return list(self.statutory_rules.values())

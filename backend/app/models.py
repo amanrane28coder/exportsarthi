@@ -3,7 +3,7 @@ from decimal import Decimal
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field
 
 
 class ShipmentCreate(BaseModel):
@@ -140,6 +140,29 @@ class FeasibilityPlanInput(BaseModel):
     planning_date: date
     deadline: date
     tasks: list[FeasibilityTask] = Field(min_length=1)
+
+
+class StatutoryRule(BaseModel):
+    id: str
+    rule_name: str
+    jurisdiction: str
+    hs_code_scope: list[str] = Field(default_factory=list)
+    destination_scope: list[str] = Field(default_factory=list)
+    effective_from: date
+    effective_to: date | None = None
+    source_url: AnyHttpUrl
+    notification_reference: str
+    verified_on: date
+    requirement: str
+    evidence_required: list[str] = Field(default_factory=list)
+    severity: Literal["block", "warning", "info"] = "warning"
+    source_status: Literal["verified", "disputed", "stale"] = "verified"
+
+
+class RuleReplayInput(BaseModel):
+    event_date_from: date
+    event_date_to: date
+    event_type: str | None = None
 
 
 class Finding(BaseModel):

@@ -2,7 +2,8 @@ from datetime import datetime, timezone
 
 from fastapi.testclient import TestClient
 
-from app.main import app
+from app.main import app, repository
+from app.models import StatutoryRule
 
 
 client = TestClient(app)
@@ -190,3 +191,44 @@ def test_feasibility_endpoint_persists_user_provided_schedule():
     assert saved.json()["critical_path"] == ["production", "testing"]
     fetched = client.get(f"/api/v1/shipments/{shipment_id}/feasibility")
     assert fetched.json() == saved.json()
+
+
+def test_tithi_replay_uses_effective_date_and_retains_source_reference():
+    created = client.post("/api/v1/shipments", json={
+        "buyer_name": "Tithi Buyer",
+        "product_description": "synthetic test shipment",
+        "destination_country": "UAE",
+        "hs_code": "610910",
+        "quantity": "10",
+        "quantity_unit": "pieces",
+        "has_iec": True,
+        "has_ad_code": True,
+        "has_gst_lut": True,
+        "has_rcmc": True,
+    })
+    shipment_id = created.json()["id"]
+    repository.add_statutory_rule(StatutoryRule(
+        id=f"synthetic-api-{shipment_id}",
+        rule_name="Synthetic test-only rule",
+        jurisdiction="TEST",
+        hs_code_scope=["6109"],
+        destination_scope=["UAE"],
+        effective_from="2026-01-01",
+        effective_to="2026-12-31",
+        source_url="https://example.invalid/test-only",
+        notification_reference="SYNTHETIC-TEST-ONLY",
+        verified_on="2026-01-01",
+        requirement="Synthetic evidence requirement",
+        evidence_required=["test_document"],
+        source_status="verified",
+    ))
+
+    response = client.post(
+        f"/api/v1/shipments/{shipment_id}/tithi/replay",
+        json={"event_date_from": "2025-12-31", "event_date_to": "2026-01-01", "event_type": "shipment"},
+    )
+    assert response.status_code == 200
+    result = response.json()
+    assert result["changes"][0]["change"] == "newly_applicable"
+    assert result["evaluation_after"]["verdict"] == "needs_review"
+    assert result["evaluation_after"]["unverifiable_items"][0]["basis"].startswith("SYNTHETIC-TEST-ONLY")

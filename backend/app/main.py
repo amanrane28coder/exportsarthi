@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import get_settings
 from app.domain.legacy_gate import evaluate_legacy_gate
 from app.domain.feasibility import InvalidDependencyGraph, plan_feasibility
+from app.domain.tithi import evaluate_at_event_date, replay_rules
 from app.domain.vachan import propose_obligations
 from app.models import (
     Amendment,
@@ -19,6 +20,7 @@ from app.models import (
     Shipment,
     ShipmentCreate,
     ShipmentPatch,
+    RuleReplayInput,
 )
 from app.repository import InMemoryRepository
 
@@ -26,7 +28,7 @@ from app.repository import InMemoryRepository
 settings = get_settings()
 repository = InMemoryRepository()
 
-app = FastAPI(title="ExportSarthi API", version="0.1.2")
+app = FastAPI(title="ExportSarthi API", version="0.1.4")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[origin.strip() for origin in settings.cors_origins.split(",")],
@@ -44,7 +46,7 @@ def health():
     return {
         "status": "ok",
         "service": "exportsarthi-fastapi",
-        "version": "0.1.2",
+        "version": "0.1.4",
         "database": database,
     }
 
@@ -131,6 +133,31 @@ def set_feasibility(shipment_id: UUID, payload: FeasibilityPlanInput):
             detail={"error": "invalid_dependency_graph", "message": str(exc)},
         ) from exc
     return repository.set_feasibility(shipment_id, result)
+
+
+@app.post("/api/v1/shipments/{shipment_id}/tithi/replay")
+def replay_tithi(shipment_id: UUID, payload: RuleReplayInput):
+    shipment = repository.get_shipment(shipment_id)
+    if not shipment:
+        raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Shipment was not found"})
+    rules = repository.list_statutory_rules()
+    replay = replay_rules(rules, shipment, payload.event_date_from, payload.event_date_to)
+    before_base = evaluate_legacy_gate(shipment)
+    after_base = evaluate_legacy_gate(shipment)
+    replay["evaluation_before"] = evaluate_at_event_date(
+        before_base,
+        rules,
+        shipment,
+        payload.event_date_from,
+    )
+    replay["evaluation_after"] = evaluate_at_event_date(
+        after_base,
+        rules,
+        shipment,
+        payload.event_date_to,
+    )
+    replay["event_type"] = payload.event_type
+    return replay
 
 
 @app.post("/api/v1/shipments/{shipment_id}/documents", status_code=201)

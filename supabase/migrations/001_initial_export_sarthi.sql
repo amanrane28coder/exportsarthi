@@ -42,8 +42,24 @@ create table if not exists public.obligations (
   obligation_json jsonb not null
 );
 
+create table if not exists public.statutory_rules (
+  id text primary key,
+  rule_name text not null,
+  jurisdiction text not null,
+  hs_code_scope jsonb not null default '[]'::jsonb,
+  destination_scope jsonb not null default '[]'::jsonb,
+  effective_from date not null,
+  effective_to date,
+  source_url text not null,
+  notification_reference text not null,
+  verified_on date not null,
+  rule_definition jsonb not null,
+  source_status text not null check (source_status in ('verified', 'disputed', 'stale'))
+);
+
 alter table public.shipments enable row level security;
 alter table public.documents enable row level security;
 alter table public.source_references enable row level security;
 alter table public.extracted_facts enable row level security;
 alter table public.obligations enable row level security;
+alter table public.statutory_rules enable row level security;
