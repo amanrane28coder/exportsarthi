@@ -160,9 +160,9 @@ are implemented, but no real rule data is verified/seeded. Explicit buyer
 penalty calculation and unpriced risk are implemented. The graph now connects
 the current in-memory canonical domain records and supports bounded impact
 tracing. The evaluation aggregates confirmed obligations, feasibility, dated
-Tithi and exposure outcomes. Verified incentive data, evidence-verification
-for automated semantics, authenticated reviewer identity, verified incentive
-data, remote persistence and frontend integration remain outstanding. The
+Tithi and exposure outcomes. Automated evidence semantics, authenticated
+reviewer identity, verified incentive data, remote persistence and frontend
+integration remain outstanding. The
 human review API verifies evidence quotations/spans but does not infer whether
 the evidence semantically satisfies an obligation.
 
@@ -197,10 +197,8 @@ review are complete. Coordinate frontend integration of contract 0.1.8 first.
 
 ACKNOWLEDGED: frontend React/Vite foundation commits `ada38e9` and `cf26b20`; local tests, build and lint passed.
 
-ACKNOWLEDGED: frontend React/Vite foundation commits `ada38e9` and `cf26b20`; local tests, build and lint passed.
-
-HANDOFF: READY after fulfilment review push
-Commit SHA: `6df4c98` (implementation; status handoff follows)
+HANDOFF: READY
+Commit SHA: `6df4c98`
 Feature completed: authoritative aggregate plus exact-source human fulfilment review, append-only review history and evidence-to-obligation graph links.
 Files changed: `backend/app/main.py`, `backend/app/models.py`, `backend/app/repository.py`, `backend/app/domain/impact_graph.py`, `backend/tests/test_api.py`, `docs/contracts/openapi.yaml`, this status file.
 Tests: `backend/.venv/Scripts/python.exe -m pytest -q` — 35 passed; `npx --yes @apidevtools/swagger-cli validate docs/contracts/openapi.yaml` — valid.
