@@ -105,7 +105,7 @@ Use Supabase PostgreSQL as managed database and private Supabase Storage for ori
 Documentation reset commit: `7a6f1af`.
 Implementation commit/push: `2f362c1`, `348b11a` pushed to `Working-branch`.
 Vachan slice commit/push: `eba2e1a`.
-Amendment slice commit/push: pending.
+Amendment slice commit/push: `7bc676f`.
 
 ## Human actions
 Update HUMAN_ACTIONS.md when Supabase project creation, credentials, CLI login, migrations, hosting, AI provider key or sponsor access is needed.
@@ -122,8 +122,8 @@ dated statutory replay. Supabase live persistence remains blocked until human
 project credentials and review are available; retain the explicit demo adapter
 meanwhile.
 
-HANDOFF: READY after Amendment slice push
-Commit SHA: pending
+HANDOFF: READY
+Commit SHA: `7bc676f`
 Feature completed: source-grounded Vachan extraction/review and explicit Amendment Intelligence change resolution without timestamp-only precedence.
 Files changed: `backend/app/models.py`, `backend/app/main.py`, `backend/app/repository.py`, `backend/tests/test_api.py`, this status file.
 Tests: `backend/.venv/Scripts/python.exe -m pytest -q` — 12 passed.
