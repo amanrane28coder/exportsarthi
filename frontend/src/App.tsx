@@ -92,6 +92,8 @@ function App() {
   const queryClient = useQueryClient()
   const [selectedShipmentId, setSelectedShipmentId] = useState<string | null>(null)
   const [evaluationDate, setEvaluationDate] = useState('')
+  const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [documentType, setDocumentType] = useState('purchase_order')
   const { register, handleSubmit, reset } = useForm<ShipmentCreate>({
     defaultValues: {
       buyer_name: '',
@@ -154,6 +156,14 @@ function App() {
       queryClient.invalidateQueries({ queryKey: ['workspace', selectedShipmentId] })
     },
   })
+  const uploadDocument = useMutation({
+    mutationFn: () =>
+      api.uploadDocument(selectedShipmentId as string, selectedFile as File, documentType),
+    onSuccess: () => {
+      setSelectedFile(null)
+      queryClient.invalidateQueries({ queryKey: ['workspace', selectedShipmentId] })
+    },
+  })
 
   const selectedShipment = shipments.data?.items.find(
     (shipment) => shipment.id === selectedShipmentId,
@@ -170,6 +180,11 @@ function App() {
           <a href="#overview" className="nav-link active">
             <span>Overview</span>
           </a>
+          {selectedShipmentId && (
+            <a className="nav-link" href="#documents">
+              <span>Documents</span>
+            </a>
+          )}
           {modules.map((module) => (
             <a className="nav-link" href={`#${module.id}`} key={module.id}>
               <span>{module.label}</span>
@@ -364,6 +379,120 @@ function App() {
             ) : !obligations.isLoading ? (
               <p className="muted">No obligations have been created for this shipment.</p>
             ) : null}
+          </section>
+        )}
+
+        {selectedShipmentId && (
+          <section className="detail-panel" id="documents">
+            <div className="section-heading">
+              <div>
+                <p className="eyebrow">Evidence and documents</p>
+                <h2>Shipment documents</h2>
+              </div>
+              {workspace.data?.documents.length ? (
+                <span className="muted">{workspace.data.documents.length} document(s)</span>
+              ) : null}
+            </div>
+            <form
+              className="upload-form"
+              onSubmit={(event) => {
+                event.preventDefault()
+                if (selectedFile) uploadDocument.mutate()
+              }}
+            >
+              <input
+                aria-label="Document file"
+                type="file"
+                onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)}
+                required
+              />
+              <select
+                aria-label="Document type"
+                value={documentType}
+                onChange={(event) => setDocumentType(event.target.value)}
+              >
+                <option value="purchase_order">Purchase order</option>
+                <option value="buyer_email">Buyer email</option>
+                <option value="specification">Specification</option>
+                <option value="invoice">Invoice</option>
+                <option value="packing_list">Packing list</option>
+                <option value="certificate">Certificate</option>
+                <option value="shipping_instruction">Shipping instruction</option>
+                <option value="other">Other</option>
+              </select>
+              <button type="submit" disabled={!selectedFile || uploadDocument.isPending}>
+                {uploadDocument.isPending ? 'Uploading…' : 'Upload document'}
+              </button>
+            </form>
+            {workspace.data?.documents.length ? (
+              <div className="document-list">
+                {workspace.data.documents.map((document) => (
+                  <article className="document-row" key={document.id}>
+                    <strong>{document.filename}</strong>
+                    <span>{document.document_type}</span>
+                    <span>{document.processing_status}</span>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <p className="muted">No documents have been uploaded.</p>
+            )}
+          </section>
+        )}
+
+        {selectedShipmentId && workspace.data && (
+          <section className="detail-grid" aria-label="Amendments and exposure">
+            <article className="detail-panel" id="amendments">
+              <p className="eyebrow">Amendment Intelligence</p>
+              <h2>Version timeline</h2>
+              {workspace.data.amendments.length ? (
+                <div className="timeline-list">
+                  {workspace.data.amendments.map((amendment) => (
+                    <div className="timeline-row" key={amendment.id}>
+                      <span>{amendment.resolution_status}</span>
+                      <strong>{amendment.id}</strong>
+                      <small>{amendment.received_at}</small>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="muted">No amendment records in the workspace.</p>
+              )}
+            </article>
+
+            <article className="detail-panel" id="exposure">
+              <p className="eyebrow">Money-at-Risk Ledger</p>
+              <h2>Financial exposure</h2>
+              {workspace.data.exposures.length ? (
+                <div className="exposure-list">
+                  {workspace.data.exposures.map((exposure) => (
+                    <div className="exposure-row" key={exposure.id}>
+                      <strong>{exposure.exposure_type}</strong>
+                      <span>{exposure.currency ?? 'Currency unspecified'} · {exposure.amount ?? 'Unpriced'}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="muted">No priced or unpriced exposure items recorded.</p>
+              )}
+            </article>
+          </section>
+        )}
+
+        {selectedShipmentId && workspace.data && (
+          <section className="detail-panel" id="impact">
+            <p className="eyebrow">Shipment Impact Graph</p>
+            <h2>Backend dependency graph</h2>
+            <p className="muted">
+              {workspace.data.impact_graph.nodes.length} node(s) · {workspace.data.impact_graph.edges.length} edge(s)
+            </p>
+            <div className="graph-list">
+              {workspace.data.impact_graph.nodes.slice(0, 12).map((node) => (
+                <span key={node.id}>
+                  {node.label} · {node.status}
+                </span>
+              ))}
+            </div>
           </section>
         )}
 

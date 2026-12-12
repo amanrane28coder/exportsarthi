@@ -67,12 +67,12 @@ export type Evaluation = {
 
 export type ShipmentWorkspace = {
   shipment: Shipment
-  documents: unknown[]
+  documents: Document[]
   obligations: Obligation[]
-  amendments: unknown[]
+  amendments: Amendment[]
   feasibility: unknown
-  exposures: unknown[]
-  impact_graph: { nodes: unknown[]; edges: unknown[] }
+  exposures: Exposure[]
+  impact_graph: ImpactGraph
   evaluation: {
     verdict: 'ready_to_file' | 'not_ready' | 'ready_with_warnings' | 'needs_review'
     evaluated_at: string
@@ -104,6 +104,15 @@ export type Exposure = {
 export type ImpactGraph = {
   nodes: Array<{ id: string; type: string; label: string; status: string }>
   edges: Array<{ id: string; source: string; target: string; relationship: string }>
+}
+
+export type Document = {
+  id: string
+  document_type: string
+  filename: string
+  processing_status: 'uploaded' | 'queued' | 'processing' | 'extracted' | 'needs_review' | 'failed'
+  uploaded_at?: string
+  source_reference_count?: number
 }
 
 const baseUrl =
@@ -220,5 +229,43 @@ export const api = {
   listAuditEvents: (shipmentId: string) =>
     request<{ items: Array<{ id: string; event_type: string; timestamp: string }> }>(
       `/shipments/${encodeURIComponent(shipmentId)}/audit-events`,
+    ),
+  uploadDocument: (
+    shipmentId: string,
+    file: File,
+    documentType: string,
+  ) => {
+    const form = new FormData()
+    form.set('file', file)
+    form.set('document_type', documentType)
+    return request<Document>(
+      `/shipments/${encodeURIComponent(shipmentId)}/documents`,
+      {
+        method: 'POST',
+        body: form,
+      },
+    )
+  },
+  extractDocument: (shipmentId: string, documentId: string) =>
+    request<unknown>(
+      `/shipments/${encodeURIComponent(shipmentId)}/documents/${encodeURIComponent(documentId)}/extract`,
+      { method: 'POST' },
+    ),
+  resolveAmendment: (
+    shipmentId: string,
+    amendmentId: string,
+    decision: 'confirm_supersession' | 'reject_supersession' | 'needs_review',
+    reviewerNote?: string,
+  ) =>
+    request<unknown>(
+      `/shipments/${encodeURIComponent(shipmentId)}/amendments/${encodeURIComponent(amendmentId)}/resolve`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          decision,
+          reviewer_note: reviewerNote,
+        }),
+      },
     ),
 }

@@ -124,4 +124,23 @@ describe('ExportSarthi API client', () => {
     expect(fetchMock.mock.calls[3][0]).toContain('/shipments/ship-1/audit-events')
     expect(fetchMock.mock.calls[4][0]).toContain('/shipments/ship-1/tithi/replay')
   })
+
+  it('uploads and extracts documents and resolves amendment candidates', async () => {
+    const fetchMock = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) =>
+      new Response(JSON.stringify(init?.method === 'POST' ? { id: 'result-1' } : { items: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    await api.uploadDocument('ship-1', new File(['Buyer: Al Noor'], 'po.txt', { type: 'text/plain' }), 'purchase_order')
+    await api.extractDocument('ship-1', 'doc-1')
+    await api.resolveAmendment('ship-1', 'amd-1', 'needs_review', 'Authority unclear')
+
+    expect(fetchMock.mock.calls[0][0]).toContain('/shipments/ship-1/documents')
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: 'POST' })
+    expect(fetchMock.mock.calls[1][0]).toContain('/documents/doc-1/extract')
+    expect(fetchMock.mock.calls[2][0]).toContain('/amendments/amd-1/resolve')
+  })
 })
