@@ -11,7 +11,7 @@ Status at stack/coordination reset: **the previous Node/Fastify experiment is no
 A prior Copilot report describes Node/Fastify + SQLite work on main in commits b1cb7a3, 0877100 and d083b76. Subsequent commits restored main to an earlier state. The inspected Working-branch tree does not contain that Node backend or API contract. Do not build on it as the production backend. Reuse domain ideas only after inspection and deliberate implementation in Python.
 
 ## Current phase
-PHASE 6 — Money-at-Risk clause-linked exposure.
+PHASE 7 — Shipment Impact Graph integration.
 
 ## Required migration approach
 1. Inspect original index.html rules and README.
@@ -65,6 +65,13 @@ Completed in this phase:
   base, currency, shipment value and user-provided delay.
 - Missing/ambiguous terms are recorded as `unpriced_risk` with no amount and
   become a warning in the aggregated evaluation. Incentive rates remain unseeded.
+- Added graph construction from current shipment, document, obligation,
+  amendment, feasibility, scoped statutory rule, exposure and evaluation records.
+- Graph edges model evidence, readiness impact, candidate/confirmed
+  supersession, schedule prerequisites and obligation-linked exposures.
+- Graphs reject missing-node edges and cycles; forward impact tracing is
+  deterministic, validates roots and is bounded to 500 nodes. Confirmed
+  amendment resolution returns impacted nodes and the refreshed graph.
 - OpenAPI contract updated to version 0.1.2 with additive legacy registration fields.
 - Direct PostgreSQL/SQLAlchemy via `SUPABASE_DB_URL` is recommended as the primary database access path.
   Storage should use the server-only Supabase SDK and private bucket.
@@ -92,6 +99,8 @@ Completed in this phase:
   OpenAPI update to 0.1.4.
 - `backend/app/domain/money.py`, Money exposure model/repository/API, source
   verification tests, and OpenAPI update to 0.1.5.
+- `backend/app/domain/impact_graph.py`, graph API/workspace integration,
+  amendment impact response, OpenAPI update to 0.1.6 and graph tests.
 
 ## Packages installed
 | Package | Version | Purpose | Licence |
@@ -110,13 +119,13 @@ Completed in this phase:
 ## Tests
 Executed on Python 3.12.9:
 - `backend/.venv/Scripts/python.exe -m pytest -q`
-- Result: 29 passed after Vachan, Amendment Intelligence, feasibility, Tithi and Money-at-Risk.
+- Result: 32 passed after Vachan, Amendment Intelligence, feasibility, Tithi, Money-at-Risk and graph integration.
 - `npx --yes @apidevtools/swagger-cli validate docs/contracts/openapi.yaml`
 - Result: valid OpenAPI 3.1 document.
 
 ## API/schema
 Backend owns docs/contracts/openapi.yaml.
-Contract version: 0.1.5.
+Contract version: 0.1.6.
 Current capability: health, canonical shipment CRUD/list/workspace,
 deterministic evaluation, document upload metadata, Vachan candidate creation
 from supported text uploads, exact source spans, and human confirm/reject.
@@ -124,8 +133,10 @@ Amendment candidate timeline, ambiguity protection, explicit supersession
 resolution and reevaluation are also implemented. Feasibility scheduling
 supports explicit user planning inputs. Tithi date replay and source tracking
 are implemented, but no real rule data is verified/seeded. Explicit buyer
-penalty calculation and unpriced risk are implemented; verified incentive
-calculation and real graph traversal remain to be completed.
+penalty calculation and unpriced risk are implemented. The graph now connects
+the current in-memory canonical domain records and supports bounded impact
+tracing. Verified incentive data, remote persistence and full cross-module
+acceptance remain outstanding.
 
 ## Supabase decision still required
 Use Supabase PostgreSQL as managed database and private Supabase Storage for originals. Decide and document one primary DB access path: direct PostgreSQL/SQLAlchemy via SUPABASE_DB_URL or Supabase client API. Do not create two competing persistence stacks.
@@ -138,6 +149,7 @@ Amendment slice commit/push: `7bc676f`.
 Feasibility slice commit/push: `8119a87`.
 Tithi slice commit/push: `533ae2c`.
 Money-at-Risk slice commit/push: `f96bc92`.
+Impact graph slice commit/push: pending.
 
 ## Human actions
 Update HUMAN_ACTIONS.md when Supabase project creation, credentials, CLI login, migrations, hosting, AI provider key or sponsor access is needed.
@@ -149,15 +161,15 @@ Update HUMAN_ACTIONS.md when Supabase project creation, credentials, CLI login, 
 - Live PostgreSQL and private Supabase Storage cannot be claimed until the human project/CLI actions in `HUMAN_ACTIONS.md` are completed.
 
 ## Next action
-Next backend phase: build graph nodes/edges from canonical records and verified
-dependencies, then integrate single-evaluation aggregation across all modules.
-Supabase live persistence remains blocked until human project credentials and
-review are available; retain the explicit demo adapter meanwhile.
+Next backend phase: integrate cross-module evaluation so confirmed obligations,
+Tithi findings and feasibility constraints consistently affect the single
+authoritative evaluation; then complete production Supabase persistence after
+the required human project setup.
 
-HANDOFF: READY
-Commit SHA: `f96bc92`
-Feature completed: exact-source-confirmed buyer penalty pricing with Decimal arithmetic and explicit unpriced-risk behavior.
-Files changed: `backend/app/domain/money.py`, `backend/app/domain/vachan.py`, `backend/app/models.py`, `backend/app/repository.py`, `backend/app/main.py`, `backend/tests/test_money.py`, `backend/tests/test_api.py`, OpenAPI 0.1.5, exposure table migration, this status file.
-Tests: `backend/.venv/Scripts/python.exe -m pytest -q` — 29 passed; contract validation passed.
-API contract version: 0.1.5.
-Next action required from other agent: frontend may integrate `POST /shipments/{shipment_id}/exposures` after confirming a Vachan obligation; incomplete clause terms return unpriced risk, never an estimated amount.
+HANDOFF: READY after graph slice push
+Commit SHA: pending
+Feature completed: canonical-record shipment graph, cycle-safe validation, bounded impact traversal, and amendment re-evaluation graph response.
+Files changed: `backend/app/domain/impact_graph.py`, `backend/app/main.py`, `backend/tests/test_impact_graph.py`, `backend/tests/test_api.py`, OpenAPI 0.1.6, this status file.
+Tests: `backend/.venv/Scripts/python.exe -m pytest -q` — 32 passed; contract validation passed.
+API contract version: 0.1.6.
+Next action required from other agent: frontend may integrate `GET /shipments/{shipment_id}/impact-graph`; successful amendment resolution now includes `impact_graph` and `impacted_node_ids`.

@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import get_settings
 from app.domain.legacy_gate import evaluate_legacy_gate
 from app.domain.feasibility import InvalidDependencyGraph, plan_feasibility
+from app.domain.impact_graph import ImpactGraphError, build_impact_graph, trace_impacts
 from app.domain.money import calculate_daily_penalty, parse_penalty_clause
 from app.domain.tithi import evaluate_at_event_date, replay_rules
 from app.domain.vachan import propose_obligations
@@ -34,7 +35,7 @@ from app.domain.vachan import verify_quotation
 settings = get_settings()
 repository = InMemoryRepository()
 
-app = FastAPI(title="ExportSarthi API", version="0.1.5")
+app = FastAPI(title="ExportSarthi API", version="0.1.6")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[origin.strip() for origin in settings.cors_origins.split(",")],
@@ -89,6 +90,19 @@ def evaluate_with_exposures(shipment: Shipment) -> Evaluation:
     })
 
 
+def shipment_impact_graph(shipment: Shipment, evaluation: Evaluation | None = None) -> dict:
+    return build_impact_graph(
+        shipment=shipment,
+        documents=repository.list_documents(shipment.id),
+        obligations=repository.list_obligations(shipment.id),
+        amendments=repository.list_amendments(shipment.id),
+        feasibility=repository.get_feasibility(shipment.id),
+        rules=repository.list_statutory_rules(),
+        exposures=repository.list_exposures(shipment.id),
+        evaluation=evaluation or repository.latest_evaluation(shipment.id) or evaluate_with_exposures(shipment),
+    )
+
+
 @app.get("/api/v1/health")
 def health():
     database = "unavailable" if settings.supabase_db_url else "not_configured"
@@ -97,7 +111,7 @@ def health():
     return {
         "status": "ok",
         "service": "exportsarthi-fastapi",
-        "version": "0.1.5",
+        "version": "0.1.6",
         "database": database,
     }
 
@@ -143,7 +157,7 @@ def get_workspace(shipment_id: UUID):
         "amendments": [],
         "feasibility": repository.get_feasibility(shipment_id) or {"status": "unverifiable", "milestones": [], "dependencies": [], "critical_path": [], "assumptions": ["No user-provided schedule durations are configured"]},
         "exposures": [],
-        "impact_graph": {"nodes": [], "edges": []},
+        "impact_graph": shipment_impact_graph(shipment, evaluation),
         "evaluation": evaluation,
     }
 
@@ -217,6 +231,14 @@ def list_exposures(shipment_id: UUID):
     if not shipment:
         raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Shipment was not found"})
     return {"items": repository.list_exposures(shipment_id)}
+
+
+@app.get("/api/v1/shipments/{shipment_id}/impact-graph")
+def get_impact_graph(shipment_id: UUID):
+    shipment = repository.get_shipment(shipment_id)
+    if not shipment:
+        raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Shipment was not found"})
+    return shipment_impact_graph(shipment)
 
 
 @app.post("/api/v1/shipments/{shipment_id}/exposures", status_code=201)
@@ -478,13 +500,28 @@ def resolve_amendment(shipment_id: UUID, amendment_id: UUID, payload: AmendmentD
         updated_amendment = amendment.model_copy(update={"resolution_status": "needs_review"})
 
     repository.update_amendment(shipment_id, updated_amendment)
+    impacted_node_ids: list[str] = []
+    impact_graph = None
     if affected_obligation_ids:
         shipment = repository.get_shipment(shipment_id)
         if shipment:
             repository.add_evaluation(shipment_id, evaluate_with_exposures(shipment))
+            impact_graph = shipment_impact_graph(shipment)
+            try:
+                impacted_node_ids = trace_impacts(
+                    impact_graph,
+                    [f"obligation:{affected_obligation_ids[0]}"],
+                )
+            except ImpactGraphError as exc:
+                raise HTTPException(
+                    status_code=409,
+                    detail={"error": "impact_graph_invalid", "message": str(exc)},
+                ) from exc
     return {
         "amendment": updated_amendment,
         "affected_obligation_ids": affected_obligation_ids,
+        "impacted_node_ids": impacted_node_ids,
+        "impact_graph": impact_graph,
         "reevaluation_required": bool(affected_obligation_ids),
     }
 

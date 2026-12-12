@@ -118,6 +118,8 @@ def test_confirmed_amendment_supersedes_only_unambiguous_prior():
     )
     assert resolved.status_code == 200
     assert resolved.json()["reevaluation_required"] is True
+    assert f"obligation:{original_obligation['id']}" in resolved.json()["impacted_node_ids"]
+    assert resolved.json()["impact_graph"]["edges"]
     obligations = client.get(f"/api/v1/shipments/{shipment_id}/obligations").json()["items"]
     statuses = {item["id"]: item["confirmation_status"] for item in obligations}
     assert statuses[original_obligation["id"]] == "superseded"
@@ -313,3 +315,33 @@ def test_incomplete_confirmed_penalty_clause_is_recorded_unpriced():
     assert exposure.json()["amount"] is None
     evaluation = client.post(f"/api/v1/shipments/{shipment_id}/evaluate").json()
     assert any(item["code"] == "UNPRICED_CONTRACTUAL_RISK" for item in evaluation["warnings"])
+
+
+def test_impact_graph_includes_real_document_obligation_and_task_nodes():
+    created = client.post("/api/v1/shipments", json={
+        "buyer_name": "Graph Buyer",
+        "product_description": "garments",
+        "destination_country": "UAE",
+    })
+    shipment_id = created.json()["id"]
+    uploaded = client.post(
+        f"/api/v1/shipments/{shipment_id}/documents",
+        data={"document_type": "purchase_order"},
+        files={"file": ("po.txt", b"Packaging must use export-grade cartons.", "text/plain")},
+    )
+    document_id = uploaded.json()["id"]
+    client.post(f"/api/v1/shipments/{shipment_id}/documents/{document_id}/extract")
+    client.put(f"/api/v1/shipments/{shipment_id}/feasibility", json={
+        "planning_date": "2026-01-01",
+        "deadline": "2026-01-20",
+        "tasks": [
+            {"id": "packing", "name": "Packing", "duration_days": 2, "provenance": "USER_INPUT"},
+        ],
+    })
+
+    response = client.get(f"/api/v1/shipments/{shipment_id}/impact-graph")
+    assert response.status_code == 200
+    graph_data = response.json()
+    node_types = {node["type"] for node in graph_data["nodes"]}
+    assert {"shipment", "document", "obligation", "milestone", "evaluation"} <= node_types
+    assert any(edge["relationship"] == "supports" for edge in graph_data["edges"])

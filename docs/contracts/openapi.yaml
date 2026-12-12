@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExportSarthi API
-  version: 0.1.5
+  version: 0.1.6
   description: Initial shared contract for React/Vite frontend and FastAPI backend. Backend is authoritative for business decisions.
 servers:
   - url: http://localhost:8000/api/v1
@@ -552,6 +552,13 @@ components:
           type: array
           items: {type: string}
         reevaluation_required: {type: boolean}
+        impacted_node_ids:
+          type: array
+          items: {type: string}
+        impact_graph:
+          oneOf:
+            - {$ref: "#/components/schemas/ImpactGraph"}
+            - type: "null"
     FeasibilityResult:
       type: object
       required: [status, milestones, dependencies]
