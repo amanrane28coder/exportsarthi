@@ -273,7 +273,7 @@ function LandingPage({ onOpenWorkspace }: LandingPageProps) {
           </div>
           <div className="marketing-module-grid">
             {modules.map((module) => (
-              <article className="marketing-module-card" key={module.number}>
+              <article className="marketing-module-card" key={module.number} role="button" tabIndex={0} title="Open the workspace" onClick={onOpenWorkspace} onKeyDown={(e) => { if (e.key === 'Enter') onOpenWorkspace() }}>
                 <span className="marketing-module-number">{module.number}</span>
                 <div>
                   <p className="marketing-module-name">{module.name}</p>

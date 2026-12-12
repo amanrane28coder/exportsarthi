@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import {
@@ -126,6 +126,7 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
   const [selectedShipmentId, setSelectedShipmentId] = useState<string | null>(null)
   const [evaluationDate, setEvaluationDate] = useState('')
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [navNotice, setNavNotice] = useState('')
   const [documentType, setDocumentType] = useState('purchase_order')
   const { register, handleSubmit, reset } = useForm<ShipmentCreate>({
     defaultValues: {
@@ -226,6 +227,11 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
       queryClient.invalidateQueries({ queryKey: ['workspace', selectedShipmentId] })
     },
   })
+  useEffect(() => {
+    if (!selectedShipmentId && shipments.data?.items.length) {
+      setSelectedShipmentId(shipments.data.items[0].id)
+    }
+  }, [selectedShipmentId, shipments.data])
   const selectedShipment = shipments.data?.items.find(
     (shipment) => shipment.id === selectedShipmentId,
   )
@@ -247,7 +253,18 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
             </a>
           )}
           {modules.map((module) => (
-            <a className="nav-link" href={`#${module.id}`} key={module.id}>
+            <a
+              className="nav-link"
+              href={`#${module.id}`}
+              key={module.id}
+              onClick={(event) => {
+                if (!selectedShipmentId) {
+                  event.preventDefault()
+                  setNavNotice('Create or open a shipment first — module panels load per shipment.')
+                  document.getElementById('shipment-bar')?.scrollIntoView({ behavior: 'smooth' })
+                }
+              }}
+            >
               <span>{module.label}</span>
             </a>
           ))}
@@ -287,7 +304,7 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
           {health.data?.version && <span>Contract: {health.data.version}</span>}
         </section>
 
-        <section className="shipment-bar" aria-label="Selected shipment">
+        <section className="shipment-bar" id="shipment-bar" aria-label="Selected shipment">
           <div>
             <p className="eyebrow">Shipment context</p>
             <strong>
@@ -378,6 +395,9 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
           </div>
         </section>
 
+        {navNotice && !selectedShipmentId && (
+          <div className="notice" role="status"><strong>Pick a shipment</strong><span>{navNotice}</span></div>
+        )}
         {health.isError && (
           <div className="notice" role="alert">
             <strong>Backend unavailable</strong>
@@ -647,7 +667,21 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
 
         <section className="module-grid" aria-label="Connected modules">
           {modules.map((module, index) => (
-            <article className="module-card" id={module.id} key={module.id}>
+            <article
+            className="module-card"
+            id={`summary-${module.id}`}
+            key={module.id}
+            role="button"
+            tabIndex={0}
+            title={selectedShipmentId ? `Open ${module.label} panel` : 'Create or open a shipment first'}
+            onClick={() => {
+              if (selectedShipmentId) document.getElementById(module.id)?.scrollIntoView({ behavior: 'smooth' })
+              else {
+                setNavNotice('Create or open a shipment first — module panels load per shipment.')
+                document.getElementById('shipment-bar')?.scrollIntoView({ behavior: 'smooth' })
+              }
+            }}
+          >
               <span className="module-index">{String(index + 1).padStart(2, '0')}</span>
               <div>
                 <p className="eyebrow">Module</p>

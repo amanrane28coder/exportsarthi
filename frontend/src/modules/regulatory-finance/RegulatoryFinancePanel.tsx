@@ -256,7 +256,7 @@ export default function RegulatoryFinancePanel({ shipmentId, obligations, exposu
       <article className="detail-panel">
         <p className="eyebrow">Tithi · Human review</p>
         <h2>Versioned rule catalogue</h2>
-        <label>Reviewer identity<input value={reviewerId} onChange={(event) => setReviewerId(event.target.value)} required /></label>
+        <label>Reviewer identity<input placeholder="Required — e.g. aman" title="Review buttons stay disabled until reviewer identity is entered" value={reviewerId} onChange={(event) => setReviewerId(event.target.value)} required /></label>
         {rules.isPending && <p role="status">Loading rule versions…</p>}
         {rules.isError && <p className="inline-error" role="alert">{rules.error.message}</p>}
         {rules.data?.items?.map((rule) => (
