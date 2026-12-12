@@ -179,7 +179,7 @@ Tithi slice commit/push: `533ae2c`.
 Money-at-Risk slice commit/push: `f96bc92`.
 Impact graph slice commit: `dc8147f`.
 Integrated evaluation slice commit: `502a46b`.
-Fulfilment evidence review slice commit/push: pending.
+Fulfilment evidence review slice commit: `6df4c98`.
 
 ## Human actions
 Update HUMAN_ACTIONS.md when Supabase project creation, credentials, CLI login, migrations, hosting, AI provider key or sponsor access is needed.
@@ -200,7 +200,7 @@ ACKNOWLEDGED: frontend React/Vite foundation commits `ada38e9` and `cf26b20`; lo
 ACKNOWLEDGED: frontend React/Vite foundation commits `ada38e9` and `cf26b20`; local tests, build and lint passed.
 
 HANDOFF: READY after fulfilment review push
-Commit SHA: pending
+Commit SHA: `6df4c98` (implementation; status handoff follows)
 Feature completed: authoritative aggregate plus exact-source human fulfilment review, append-only review history and evidence-to-obligation graph links.
 Files changed: `backend/app/main.py`, `backend/app/models.py`, `backend/app/repository.py`, `backend/app/domain/impact_graph.py`, `backend/tests/test_api.py`, `docs/contracts/openapi.yaml`, this status file.
 Tests: `backend/.venv/Scripts/python.exe -m pytest -q` — 35 passed; `npx --yes @apidevtools/swagger-cli validate docs/contracts/openapi.yaml` — valid.
