@@ -134,6 +134,8 @@ Executed on Python 3.12.9:
 - Result: 34 passed after all six module slices and integrated evaluation.
 - `npx --yes @apidevtools/swagger-cli validate docs/contracts/openapi.yaml`
 - Result: valid OpenAPI 3.1 document.
+- Verified pulled frontend commits `ada38e9` and `cf26b20`:
+  `npm test -- --run` (1 passed), `npm run build`, and `npm run lint` passed.
 
 ## API/schema
 Backend owns docs/contracts/openapi.yaml.
@@ -163,7 +165,7 @@ Feasibility slice commit/push: `8119a87`.
 Tithi slice commit/push: `533ae2c`.
 Money-at-Risk slice commit/push: `f96bc92`.
 Impact graph slice commit: `dc8147f`.
-Integrated evaluation slice commit/push: pending.
+Integrated evaluation slice commit: `502a46b`.
 
 ## Human actions
 Update HUMAN_ACTIONS.md when Supabase project creation, credentials, CLI login, migrations, hosting, AI provider key or sponsor access is needed.
@@ -180,8 +182,10 @@ obligations can move from UNVERIFIABLE to SATISFIED/UNSATISFIED only with
 verified evidence. Supabase live persistence remains blocked until human
 project setup, credentials and policy review are complete.
 
-HANDOFF: READY after integrated evaluation push
-Commit SHA: pending
+ACKNOWLEDGED: frontend React/Vite foundation commits `ada38e9` and `cf26b20`; local tests, build and lint passed.
+
+HANDOFF: READY
+Commit SHA: `502a46b` (integrated evaluation; status handoff follows)
 Feature completed: authoritative evaluation now aggregates obligation, physical feasibility, dated statutory-rule and financial exposure findings; workspace returns populated amendment/exposure records.
 Files changed: `backend/app/main.py`, `backend/app/models.py`, `backend/tests/test_api.py`, `docs/contracts/openapi.yaml`, this status file.
 Tests: `backend/.venv/Scripts/python.exe -m pytest -q` — 34 passed; `npx --yes @apidevtools/swagger-cli validate docs/contracts/openapi.yaml` — valid.
