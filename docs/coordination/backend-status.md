@@ -19,6 +19,7 @@
 - Contract location: `docs/contracts/openapi.yaml`
 - Contract commit SHA: `b1cb7a3`
 - Contract status: frozen and pushed
+- Backend implementation commit SHA: `0877100`
 
 ## Endpoint families
 
