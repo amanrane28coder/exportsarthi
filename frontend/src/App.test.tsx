@@ -1,27 +1,34 @@
 // @vitest-environment jsdom
 
-import { render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App from './App'
 
 afterEach(() => {
+  cleanup()
   vi.unstubAllGlobals()
 })
 
 describe('ExportSarthi workspace', () => {
-  it('renders the readiness spine and six connected module destinations', () => {
+  it('introduces the product and opens the connected shipment workspace', async () => {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     })
+    const user = userEvent.setup()
     render(
       <QueryClientProvider client={queryClient}>
         <App />
       </QueryClientProvider>,
     )
 
+    expect(screen.getByRole('heading', { name: /know what’s missing before the shipment is filed/i })).toBeTruthy()
+    expect(screen.getByText(/illustrative interface only/i)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: /open shipment workspace/i }))
+
     expect(screen.getByRole('heading', { name: /exportSarthi/i })).toBeTruthy()
-    expect(screen.getByText(/is this shipment ready to file/i)).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Is this shipment ready to file?' })).toBeTruthy()
     expect(screen.getByRole('textbox', { name: 'Buyer name' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Create shipment' })).toBeTruthy()
 
@@ -35,9 +42,12 @@ describe('ExportSarthi workspace', () => {
     ]) {
       expect(screen.getByText(name, { selector: 'span' })).toBeTruthy()
     }
+
+    await user.click(screen.getByRole('button', { name: /exportsarthi home/i }))
+    expect(screen.getByRole('heading', { name: /know what’s missing before the shipment is filed/i })).toBeTruthy()
   })
 
-  it('displays database and private-storage health independently', async () => {
+  it('displays database and private-storage health independently in the workspace', async () => {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
       const body = url.includes('/health')
@@ -64,6 +74,7 @@ describe('ExportSarthi workspace', () => {
       </QueryClientProvider>,
     )
 
+    await userEvent.setup().click(screen.getByRole('button', { name: /open shipment workspace/i }))
     await waitFor(() => {
       expect(screen.getByText('Database: connected')).toBeTruthy()
       expect(screen.getByText('Storage: not_configured')).toBeTruthy()

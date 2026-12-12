@@ -14,6 +14,7 @@ import {
   FeasibilityPanel,
   TithiPanel,
 } from './ShipmentModulePanels'
+import LandingPage from './LandingPage'
 
 const ImpactGraphPanel = lazy(() => import('./ImpactGraphPanel'))
 
@@ -102,7 +103,7 @@ function FulfilmentReviewForm({
   )
 }
 
-function App() {
+function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
   const queryClient = useQueryClient()
   const [selectedShipmentId, setSelectedShipmentId] = useState<string | null>(null)
   const [evaluationDate, setEvaluationDate] = useState('')
@@ -231,7 +232,7 @@ function App() {
   )
 
   return (
-    <div className="app-shell">
+    <div className="app-shell workspace-shell">
       <aside className="sidebar" aria-label="Shipment workspace navigation">
         <div className="brand">
           <strong>ExportSarthi</strong>
@@ -260,6 +261,9 @@ function App() {
       <main>
         <header className="topbar">
           <div>
+            <button className="workspace-back" type="button" onClick={onHome}>
+              <span aria-hidden="true">←</span> ExportSarthi home
+            </button>
             <p className="eyebrow">Shipment workspace</p>
             <h1>ExportSarthi</h1>
           </div>
@@ -634,6 +638,29 @@ function App() {
         </section>
       </main>
     </div>
+  )
+}
+
+function App() {
+  const [view, setView] = useState<'home' | 'workspace'>('home')
+  const [workspaceOpened, setWorkspaceOpened] = useState(false)
+
+  const openWorkspace = () => {
+    setWorkspaceOpened(true)
+    setView('workspace')
+  }
+
+  return (
+    <>
+      <div hidden={view !== 'home'}>
+        <LandingPage onOpenWorkspace={openWorkspace} />
+      </div>
+      {workspaceOpened && (
+        <div hidden={view !== 'workspace'}>
+          <ShipmentWorkspace onHome={() => setView('home')} />
+        </div>
+      )}
+    </>
   )
 }
 
