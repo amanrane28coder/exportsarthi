@@ -23,9 +23,17 @@ describe('ExportSarthi workspace', () => {
       </QueryClientProvider>,
     )
 
-    expect(screen.getByRole('heading', { name: /know what’s missing before the shipment is filed/i })).toBeTruthy()
+    expect(
+      screen.getByRole('heading', {
+        name: /every shipment has a journey\. make sure every detail is ready\./i,
+      }),
+    ).toBeTruthy()
     expect(screen.getByText(/illustrative interface only/i)).toBeTruthy()
-    await user.click(screen.getByRole('button', { name: /open shipment workspace/i }))
+
+    await user.click(screen.getByRole('tab', { name: /04.*tithi/i }))
+    expect(screen.getByRole('button', { name: /open tithi in workspace/i })).toBeTruthy()
+
+    await user.click(screen.getAllByRole('button', { name: /launch pre-flight/i })[1])
 
     expect(screen.getByRole('heading', { name: /exportSarthi/i })).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Is this shipment ready to file?' })).toBeTruthy()
@@ -40,11 +48,15 @@ describe('ExportSarthi workspace', () => {
       'Exposure',
       'Impact Graph',
     ]) {
-      expect(screen.getByText(name, { selector: 'span' })).toBeTruthy()
+      expect(screen.getAllByText(name, { selector: 'span' }).length).toBeGreaterThan(0)
     }
 
     await user.click(screen.getByRole('button', { name: /exportsarthi home/i }))
-    expect(screen.getByRole('heading', { name: /know what’s missing before the shipment is filed/i })).toBeTruthy()
+    expect(
+      screen.getByRole('heading', {
+        name: /every shipment has a journey\. make sure every detail is ready\./i,
+      }),
+    ).toBeTruthy()
   })
 
   it('displays database and private-storage health independently in the workspace', async () => {
@@ -74,7 +86,7 @@ describe('ExportSarthi workspace', () => {
       </QueryClientProvider>,
     )
 
-    await userEvent.setup().click(screen.getByRole('button', { name: /open shipment workspace/i }))
+    await userEvent.setup().click(screen.getAllByRole('button', { name: /launch pre-flight/i })[1])
     await waitFor(() => {
       expect(screen.getByText('Database: connected')).toBeTruthy()
       expect(screen.getByText('Storage: not_configured')).toBeTruthy()
@@ -175,7 +187,7 @@ describe('ExportSarthi workspace', () => {
       </QueryClientProvider>,
     )
 
-    await userEvent.setup().click(screen.getByRole('button', { name: /open shipment workspace/i }))
+    await userEvent.setup().click(screen.getAllByRole('button', { name: /launch pre-flight/i })[1])
     const select = await screen.findByRole('combobox', { name: 'Open shipment' })
     fireEvent.change(select, { target: { value: 'ship-1' } })
 

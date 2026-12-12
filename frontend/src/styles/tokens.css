@@ -1,0 +1,93 @@
+/* ExportSarthi — Maritime Enterprise Design Tokens
+ * Brand palette: deep marine teal, selective harbour amber/orange, warm operational neutrals.
+ * Semantic status tokens reserved exclusively for deterministic backend states.
+ */
+
+:root {
+  /* Maritime Brand Palette */
+  --es-deep-ocean: #062b3b;
+  --es-dark-teal: #073f4b;
+  --es-petroleum: #0a5264;
+  --es-ocean: #176889;
+  --es-slate: #315b6b;
+  --es-sky: #8bafbe;
+
+  /* Warm Accents (selective use only) */
+  --es-amber: #f0a14a;
+  --es-orange: #f27a43;
+  --es-sand: #e9ded0;
+
+  /* Operational Surfaces */
+  --es-white: #ffffff;
+  --es-warm-white: #f7f7f4;
+  --es-surface: #f1f4f3;
+  --es-surface-elevated: #ffffff;
+  --es-text: #142e3a;
+  --es-text-secondary: #52666e;
+  --es-text-muted: #647880;
+  --es-border: #dce4e5;
+  --es-border-strong: #bcc9cc;
+
+  /* Semantic Business Statuses (WCAG AA compliant foreground/tint pairings) */
+  --es-blocked: #dc4c45;
+  --es-blocked-ink: #9f2923;
+  --es-blocked-bg: #fdf1f0;
+  --es-blocked-border: #f3c6c3;
+
+  --es-warning: #d99a43;
+  --es-warning-ink: #8a5710;
+  --es-warning-bg: #fdf7ec;
+  --es-warning-border: #f0d7ac;
+
+  --es-unverifiable: #b77b39;
+  --es-unverifiable-ink: #7d4f1c;
+  --es-unverifiable-bg: #faf4ec;
+  --es-unverifiable-border: #e7d2b5;
+
+  --es-ready: #32846c;
+  --es-ready-ink: #1e5c4a;
+  --es-ready-bg: #eef7f4;
+  --es-ready-border: #bfe0d5;
+
+  /* Typography */
+  --es-font-display: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --es-font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --es-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Radii */
+  --es-radius-xs: 4px;
+  --es-radius-sm: 6px;
+  --es-radius-md: 8px;
+  --es-radius-lg: 12px;
+  --es-radius-xl: 16px;
+  --es-radius-pill: 9999px;
+
+  /* Shadows */
+  --es-shadow-xs: 0 1px 2px rgba(6, 43, 59, 0.05);
+  --es-shadow-sm: 0 2px 8px rgba(6, 43, 59, 0.06), 0 1px 2px rgba(6, 43, 59, 0.04);
+  --es-shadow-md: 0 10px 28px rgba(6, 43, 59, 0.09), 0 2px 6px rgba(6, 43, 59, 0.04);
+  --es-shadow-lg: 0 24px 48px rgba(6, 43, 59, 0.16);
+
+  /* Motion */
+  --es-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --es-dur-fast: 150ms;
+  --es-dur-base: 220ms;
+
+  /* Focus */
+  --es-focus-ring: 0 0 0 3px rgba(240, 161, 74, 0.55);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

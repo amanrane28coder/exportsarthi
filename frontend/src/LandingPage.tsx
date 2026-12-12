@@ -1,371 +1,894 @@
+import { useState } from 'react'
+import heroDesktop from './assets/maritime-hero.webp'
+import heroMobile from './assets/maritime-hero-mobile.webp'
+import portDesktop from './assets/maritime-port.webp'
+import portMobile from './assets/maritime-port-mobile.webp'
+import {
+  ArrowRightIcon,
+  ArrowUpRightIcon,
+  BrandMark,
+  CalendarClockIcon,
+  CheckCircleIcon,
+  FileCheckIcon,
+  GitBranchIcon,
+  NetworkIcon,
+  ScaleIcon,
+  ShieldAlertIcon,
+  ShipIcon,
+} from './components/Icons'
+import { SiteHeader } from './components/SiteHeader'
 import './LandingPage.css'
 
 type LandingPageProps = {
   onOpenWorkspace: () => void
 }
 
-const modules = [
+type CapabilityItem = {
+  id: string
+  number: string
+  name: string
+  subtitle: string
+  summary: string
+  howItWorks: string[]
+  previewLabel: string
+  previewBadge: string
+  previewBadgeTone: 'amber' | 'teal' | 'red' | 'slate'
+  previewRows: Array<{ label: string; value: string; meta: string }>
+}
+
+const CAPABILITIES: CapabilityItem[] = [
   {
+    id: 'vachan',
     number: '01',
     name: 'Vachan',
-    title: 'Buyer obligations',
-    description: 'Turn buyer instructions into dated, testable requirements linked to their source.',
+    subtitle: 'Buyer Obligation Compiler',
+    summary:
+      'Turns purchase orders, buyer emails, and packing specifications into dated, testable obligations linked to exact source quotations.',
+    howItWorks: [
+      'AI proposes candidate facts and clauses from uploaded PDF, DOCX, XLSX, CSV, EML, or TXT files.',
+      'Deterministic quote resolution verifies exact substrings and character offsets against extracted source text.',
+      'Proposals remain PROPOSED and UNVERIFIABLE until a reviewer confirms them and links fulfilment evidence.',
+    ],
+    previewLabel: 'Vachan Clause Ledger · Illustrative',
+    previewBadge: 'NEEDS REVIEW',
+    previewBadgeTone: 'amber',
+    previewRows: [
+      {
+        label: 'Documentary requirement',
+        value: 'Provide Certificate of Origin and export-grade seaworthy cartons',
+        meta: 'PO p.1 · chars 142–214 · PROPOSED',
+      },
+      {
+        label: 'Shipment restriction',
+        value: 'Partial shipment not permitted without written buyer addendum',
+        meta: 'Buyer Email · CONFIRMED · Evidence pending',
+      },
+    ],
   },
   {
+    id: 'amendments',
     number: '02',
     name: 'Amendment Intelligence',
-    title: 'What changed—and what is binding?',
-    description: 'Keep the version chain visible and send ambiguous supersession to human review.',
+    subtitle: 'Version Chronology & Precedence',
+    summary:
+      'Preserves every PO, email revision, and attachment in chronological order so conflicting instructions never silently overwrite contract terms.',
+    howItWorks: [
+      'Records sender, message ID, email timestamp, and predecessor document links.',
+      'Detects candidate field changes and proposes supersession only when a single confirmed obligation matches.',
+      'Ambiguous authority or overlapping revisions stay in NEEDS REVIEW for human decision.',
+    ],
+    previewLabel: 'Revision Chain · Illustrative',
+    previewBadge: 'AMBIGUOUS',
+    previewBadgeTone: 'amber',
+    previewRows: [
+      {
+        label: 'Quantity change detected',
+        value: '5,000 pcs (PO v1) → 5,200 pcs (Email addendum)',
+        meta: 'Email header timestamp · Supersession awaits review',
+      },
+      {
+        label: 'Downstream trigger',
+        value: 'Confirming supersession re-evaluates packing, exposure, and graph nodes',
+        meta: 'Targeted re-evaluation on confirm',
+      },
+    ],
   },
   {
+    id: 'feasibility',
     number: '03',
-    name: 'Promise-to-Physical',
-    title: 'Promises against the plan',
-    description: 'Connect procurement, production, testing and logistics to user-provided deadlines.',
+    name: 'Promise-to-Physical Feasibility',
+    subtitle: 'Backward Scheduling & Critical Path',
+    summary:
+      'Maps supplier procurement, production, inspection, packing, and port cut-offs against explicit shipment deadlines.',
+    howItWorks: [
+      'Validates task dependency graphs and rejects cycles or missing prerequisite tasks.',
+      'Computes earliest start, latest start, critical path, and slack days backward from user deadlines.',
+      'Labels every duration VERIFIED, TYPICAL, USER_INPUT, or UNVERIFIABLE without inventing carrier schedules.',
+    ],
+    previewLabel: 'Critical Path & Slack · Illustrative',
+    previewBadge: 'AT RISK',
+    previewBadgeTone: 'red',
+    previewRows: [
+      {
+        label: 'Critical path',
+        value: 'Fabric procurement → Dyeing & stitching → Inspection → Port gate-in',
+        meta: '0 days slack · TYPICAL planning assumption',
+      },
+      {
+        label: 'Supplier delay event',
+        value: '+2 day procurement slip shifts port gate-in past cut-off',
+        meta: 'Requires human confirmation in Live Events Inbox',
+      },
+    ],
   },
   {
+    id: 'tithi',
     number: '04',
     name: 'Tithi',
-    title: 'Rules on the right date',
-    description: 'Replay source-tracked statutory findings against explicit event dates.',
+    subtitle: 'Effective-Dated Statutory Replay',
+    summary:
+      'Evaluates regulatory rules against an explicit event date and replays shipments when notifications or effective dates change.',
+    howItWorks: [
+      'Stores notification reference, primary source URL, HS/destination scope, and verification date.',
+      'Restricts regulatory sources to verified official hosts and blocks unapproved or stale drafts from activating.',
+      'Replays two explicit event dates side-by-side to explain which rules became active or expired.',
+    ],
+    previewLabel: 'Dated Rule Replay · Illustrative',
+    previewBadge: 'REPLAY READY',
+    previewBadgeTone: 'teal',
+    previewRows: [
+      {
+        label: 'Event date comparison',
+        value: 'Compare filing date vs shipment date under versioned DGFT / CBIC notices',
+        meta: 'Source-cited · Unverified rules stay flagged',
+      },
+      {
+        label: 'Precedence discipline',
+        value: 'Approved successor suppresses prior rule only from successor effective_from',
+        meta: 'Historical audit preserved',
+      },
+    ],
   },
   {
+    id: 'exposure',
     number: '05',
     name: 'Money-at-Risk',
-    title: 'Exposure with its working',
-    description: 'Separate priced clauses from unpriced risks and unverified incentives.',
+    subtitle: 'Decimal-Safe Financial Exposure Ledger',
+    summary:
+      'Separates confirmed contractual penalties from unpriced risks and verified export incentives, showing every currency and formula.',
+    howItWorks: [
+      'Uses Python Decimal arithmetic with explicit calculation base, grace period, and cap terms.',
+      'Marks incomplete or unverified penalty clauses as UNPRICED_RISK instead of fabricating numbers.',
+      'Checks incentive eligibility only against human-verified schedules without assuming scheme stacking.',
+    ],
+    previewLabel: 'Exposure Ledger · Illustrative',
+    previewBadge: 'DECIMAL SAFE',
+    previewBadgeTone: 'slate',
+    previewRows: [
+      {
+        label: 'Confirmed exposure',
+        value: 'Priced only when currency, rate, base, and delay terms are confirmed',
+        meta: 'Formula & source clause attached',
+      },
+      {
+        label: 'Unpriced risk',
+        value: 'Ambiguous penalty or missing contract base stays UNPRICED_RISK',
+        meta: 'Never extrapolated into synthetic totals',
+      },
+    ],
   },
   {
+    id: 'impact',
     number: '06',
     name: 'Shipment Impact Graph',
-    title: 'See what depends on what',
-    description: 'Trace real relationships between evidence, obligations, milestones and findings.',
+    subtitle: 'Real Dependency Traversal',
+    summary:
+      'Connects documents, buyer obligations, amendments, milestones, statutory rules, and financial consequences in one bounded graph.',
+    howItWorks: [
+      'Constructs nodes and edges directly from canonical shipment records.',
+      'Validates acyclic graph integrity and bounds impact traversal deterministically.',
+      'Highlights downstream obligations, milestones, and exposure impacted when an amendment or delay is confirmed.',
+    ],
+    previewLabel: 'Dependency Graph · Illustrative',
+    previewBadge: 'CONNECTED',
+    previewBadgeTone: 'teal',
+    previewRows: [
+      {
+        label: 'Upstream trigger',
+        value: 'Buyer email revision or supplier delay event confirmed',
+        meta: 'Traverses linked obligations & milestones',
+      },
+      {
+        label: 'Downstream nodes',
+        value: 'Packing cut-off → Documentary LC deadline → Financial exposure → Readiness',
+        meta: 'Powered by canonical backend graph',
+      },
+    ],
   },
 ]
 
-function BrandMark() {
-  return (
-    <svg aria-hidden="true" className="brand-mark" viewBox="0 0 36 36" fill="none">
-      <path d="M5 25.5 18 5l13 20.5H5Z" stroke="currentColor" strokeWidth="2" />
-      <path d="M10 25.5 18 13l8 12.5M18 13v17" stroke="currentColor" strokeWidth="2" />
-      <path d="M5 30h26" stroke="currentColor" strokeWidth="2" />
-    </svg>
-  )
-}
+const WORKFLOW_STEPS = [
+  {
+    step: '01',
+    title: 'Buyer Orders + Supplier Documents',
+    detail: 'Purchase orders, email revisions, invoices, packing lists, and certificates enter one immutable document vault.',
+  },
+  {
+    step: '02',
+    title: 'ExportSarthi Evidence Intelligence',
+    detail: 'Parsers and optional AI adapters propose candidate facts and obligations, anchored to page, cell, or character spans.',
+  },
+  {
+    step: '03',
+    title: 'Deterministic Reconciliation & Readiness',
+    detail: 'Reviewers resolve ambiguity; the Python engine computes blockers, slack, dated rules, and decimal exposure.',
+  },
+  {
+    step: '04',
+    title: 'Verified Shipment Information',
+    detail: 'One canonical shipment verdict answers whether the consignment is ready to file and ranks what is missing.',
+  },
+  {
+    step: '05',
+    title: 'Existing Export Management Workflow',
+    detail: 'Your team carries verified, discrepancy-free shipment data into XportPRO filing and customs execution.',
+  },
+]
 
-function HeroIllustration() {
-  return (
-    <div className="hero-art">
-      <svg
-        className="hero-map"
-        viewBox="0 0 780 600"
-        role="img"
-        aria-labelledby="hero-art-title hero-art-description"
-      >
-        <title id="hero-art-title">A shipment route connecting evidence to the port</title>
-        <desc id="hero-art-description">
-          An original illustration of a cargo vessel, a route across a chart, and linked
-          shipment records. The interface cards are illustrative, not live shipment data.
-        </desc>
-        <defs>
-          <pattern id="chart-grid" width="36" height="36" patternUnits="userSpaceOnUse">
-            <path d="M36 0H0v36" fill="none" stroke="#68827d" strokeOpacity=".16" />
-          </pattern>
-          <linearGradient id="sea" x1="120" y1="348" x2="683" y2="572" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#173d42" />
-            <stop offset="1" stopColor="#0d282f" />
-          </linearGradient>
-          <linearGradient id="sail" x1="261" y1="350" x2="495" y2="481" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#f4bc67" />
-            <stop offset="1" stopColor="#d78a42" />
-          </linearGradient>
-          <filter id="card-shadow" x="0" y="0" width="1" height="1" colorInterpolationFilters="sRGB">
-            <feGaussianBlur in="SourceAlpha" stdDeviation="9" />
-            <feOffset dy="7" />
-            <feComponentTransfer>
-              <feFuncA type="linear" slope=".14" />
-            </feComponentTransfer>
-            <feMerge>
-              <feMergeNode />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        </defs>
-        <rect x="14" y="14" width="752" height="572" rx="26" fill="#e8e4d8" />
-        <rect x="14" y="14" width="752" height="572" rx="26" fill="url(#chart-grid)" />
-        <path
-          d="M37 316c79-61 99-37 148-94 36-42 75-51 108-22 25 22 17 42 46 49 26 6 42-16 67-8 29 9 20 40 56 50 30 8 51-12 73-3 40 16 32 57 74 66 40 9 73-15 119 11v209H37V316Z"
-          fill="#d4d7c8"
-        />
-        <path
-          d="M37 316c79-61 99-37 148-94 36-42 75-51 108-22 25 22 17 42 46 49 26 6 42-16 67-8 29 9 20 40 56 50 30 8 51-12 73-3 40 16 32 57 74 66 40 9 73-15 119 11"
-          fill="none"
-          stroke="#86978a"
-          strokeOpacity=".55"
-          strokeWidth="2"
-        />
-        <path
-          d="M37 350c93-37 123-15 193-53 40-22 63-24 88-3m205-4c28 17 56 14 81 30 38 24 61 19 125 15"
-          fill="none"
-          stroke="#86978a"
-          strokeOpacity=".38"
-          strokeDasharray="4 8"
-        />
-        <path d="M82 480c90-88 133-88 207-65 81 25 94-49 163-47 57 2 76 56 150 45 45-7 60-29 102-23" fill="none" stroke="#d78a42" strokeWidth="2" strokeDasharray="5 8" />
-        <path d="M82 480c90-88 133-88 207-65 81 25 94-49 163-47 57 2 76 56 150 45" fill="none" stroke="#d78a42" strokeOpacity=".28" strokeWidth="9" />
-        <circle cx="82" cy="480" r="7" fill="#d78a42" />
-        <circle cx="602" cy="413" r="8" fill="#e9a953" stroke="#fff9ec" strokeWidth="4" />
-        <text x="54" y="510" fill="#526660" fontSize="11" fontWeight="700" letterSpacing="2">ORIGIN</text>
-        <text x="568" y="443" fill="#526660" fontSize="11" fontWeight="700" letterSpacing="2">PORT</text>
-        <path d="M122 114h536" stroke="#758982" strokeOpacity=".25" />
-        <path d="M122 124h162" stroke="#758982" strokeOpacity=".18" />
-        <circle cx="699" cy="67" r="25" fill="#f3efe4" stroke="#9eaa99" />
-        <path d="M699 49v36m-18-18h36m-30-13 25 25m0-25-25 25" stroke="#70847b" strokeOpacity=".55" />
-        <text x="694" y="40" fill="#526660" fontSize="9" fontWeight="700">N</text>
-        <rect x="111" y="346" width="559" height="213" rx="18" fill="url(#sea)" />
-        <path d="M111 375c59-19 108-8 158 0 54 9 93-15 153-8 70 8 116 32 248 4v188H111V375Z" fill="#17434a" />
-        <path d="M111 398c55-14 102 3 154 3 55 0 104-20 164-12 79 10 119 21 241 6" fill="none" stroke="#78a29a" strokeOpacity=".3" />
-        <path d="M111 433c60-16 110 7 172 2 49-4 93-19 148-11 71 11 121 18 239 4" fill="none" stroke="#78a29a" strokeOpacity=".24" />
-        <path d="M111 475c53-13 108 7 167 1 57-5 94-13 147-7 80 10 127 17 245 3" fill="none" stroke="#78a29a" strokeOpacity=".2" />
-        <path d="M111 518c63-12 112 5 169 1 61-5 93-10 153-3 73 9 121 10 237 0" fill="none" stroke="#78a29a" strokeOpacity=".16" />
-        <path d="M212 405h337l-38 70H261l-49-70Z" fill="#102c32" />
-        <path d="M226 409h304l-29 52H267l-41-52Z" fill="#f1ead8" />
-        <path d="M261 390h65v20h-65z" fill="#d78a42" />
-        <path d="M326 390h65v20h-65z" fill="#e9bd73" />
-        <path d="M391 390h65v20h-65z" fill="#d78a42" />
-        <path d="M456 390h63v20h-63z" fill="#71877a" />
-        <path d="M275 369h64v21h-64z" fill="#71877a" />
-        <path d="M339 369h64v21h-64z" fill="#d78a42" />
-        <path d="M403 369h64v21h-64z" fill="#e9bd73" />
-        <path d="M467 369h47v21h-47z" fill="#71877a" />
-        <path d="M246 352h258v16H246z" fill="#f1ead8" />
-        <path d="M274 336h31v16h-31zm39 0h31v16h-31zm39 0h31v16h-31zm39 0h31v16h-31zm39 0h31v16h-31zm39 0h31v16h-31z" fill="#d78a42" />
-        <path d="M537 409h18v38h-18z" fill="#f1ead8" />
-        <path d="M542 400h8v9h-8z" fill="#d78a42" />
-        <path d="m193 405 17-11v11" fill="#d78a42" />
-        <path d="M218 480h344" stroke="#e9a953" strokeOpacity=".4" strokeDasharray="2 8" />
-        <g filter="url(#card-shadow)">
-          <rect x="37" y="55" width="211" height="81" rx="12" fill="#fffdf7" />
-          <circle cx="61" cy="80" r="7" fill="#6a927f" />
-          <text x="78" y="83" fill="#6f7a6e" fontSize="9" fontWeight="700" letterSpacing="1.5">SOURCE EVIDENCE</text>
-          <path d="M55 101h164M55 113h122" stroke="#d8d8ca" strokeWidth="4" strokeLinecap="round" />
-        </g>
-        <g filter="url(#card-shadow)">
-          <rect x="511" y="157" width="218" height="83" rx="12" fill="#fffdf7" />
-          <path d="M530 183h15v15h-15z" fill="#e9bd73" />
-          <path d="M534 190h7m-3.5-3.5v7" stroke="#755536" strokeWidth="1.5" />
-          <text x="556" y="186" fill="#6f7a6e" fontSize="9" fontWeight="700" letterSpacing="1.3">BUYER REQUIREMENTS</text>
-          <path d="M530 211h170M530 222h122" stroke="#d8d8ca" strokeWidth="4" strokeLinecap="round" />
-        </g>
-        <g filter="url(#card-shadow)">
-          <rect x="442" y="271" width="229" height="61" rx="12" fill="#fffdf7" />
-          <path d="m460 302 7 7 13-16" fill="none" stroke="#6a927f" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-          <text x="492" y="300" fill="#526660" fontSize="10" fontWeight="700" letterSpacing="1.1">REVIEW BEFORE FILING</text>
-          <path d="M492 313h143" stroke="#d8d8ca" strokeWidth="4" strokeLinecap="round" />
-        </g>
-        <g fill="#e8c88b">
-          <circle cx="143" cy="175" r="2" />
-          <circle cx="156" cy="175" r="2" />
-          <circle cx="169" cy="175" r="2" />
-        </g>
-      </svg>
-      <p className="hero-art-caption">Illustrative route and interface · not live shipment data</p>
-    </div>
-  )
+function capabilityIcon(id: string) {
+  switch (id) {
+    case 'vachan':
+      return <FileCheckIcon size={18} />
+    case 'amendments':
+      return <GitBranchIcon size={18} />
+    case 'feasibility':
+      return <CalendarClockIcon size={18} />
+    case 'tithi':
+      return <ScaleIcon size={18} />
+    case 'exposure':
+      return <ShieldAlertIcon size={18} />
+    default:
+      return <NetworkIcon size={18} />
+  }
 }
 
 function LandingPage({ onOpenWorkspace }: LandingPageProps) {
+  const [activeCapId, setActiveCapId] = useState<string>('vachan')
+  const activeCap = CAPABILITIES.find((item) => item.id === activeCapId) ?? CAPABILITIES[0]
+
   return (
-    <div className="landing-page">
-      <a className="skip-link" href="#main-content">Skip to content</a>
-      <header className="site-header">
-        <a className="site-brand" href="#top" aria-label="ExportSarthi home">
-          <BrandMark />
-          <span>
-            <strong>ExportSarthi</strong>
-            <small>Export fulfilment intelligence</small>
-          </span>
-        </a>
-        <nav className="site-nav" aria-label="Main navigation">
-          <a href="#platform">Platform</a>
-          <a href="#workflow">How it works</a>
-          <a href="#modules">Modules</a>
-        </nav>
-        <button className="site-nav-cta" type="button" onClick={onOpenWorkspace}>
-          Open workspace <span aria-hidden="true">↗</span>
-        </button>
-      </header>
+    <div className="es-landing" id="top">
+      <a className="es-skip-link" href="#main-content">
+        Skip to content
+      </a>
 
-      <main className="marketing-main" id="main-content">
-        <section className="hero-section" id="top" aria-labelledby="hero-title">
-          <div className="hero-copy">
-            <p className="hero-kicker"><span /> THE EXPORT PREFLIGHT LAYER</p>
-            <h1 id="hero-title">Know what’s missing <em>before</em> the shipment is filed.</h1>
-            <p className="hero-intro">
-              Connect buyer obligations, source evidence, fulfilment milestones and dated rules
-              in one reviewable workspace—so teams can work through the gaps before filing.
-            </p>
-            <div className="hero-actions">
-              <button className="button-primary" type="button" onClick={onOpenWorkspace}>
-                Open shipment workspace <span aria-hidden="true">→</span>
-              </button>
-              <a className="button-text" href="#workflow">See how it works <span aria-hidden="true">↓</span></a>
+      {/* Section 1: Navigation */}
+      <SiteHeader onOpenWorkspace={onOpenWorkspace} />
+
+      <main id="main-content">
+        {/* Section 2: Signature Cinematic Maritime Hero */}
+        <section className="es-hero" aria-labelledby="hero-heading">
+          <picture className="es-hero-media" aria-hidden="true">
+            <source media="(max-width: 767px)" srcSet={heroMobile} type="image/webp" />
+            <img
+              src={heroDesktop}
+              alt=""
+              width={1344}
+              height={756}
+              decoding="async"
+              fetchPriority="high"
+            />
+          </picture>
+          <div className="es-hero-scrim" aria-hidden="true" />
+
+          <div className="es-container es-hero-grid">
+            <div className="es-hero-copy">
+              <p className="es-eyebrow">EXPORT FULFILMENT INTELLIGENCE</p>
+              <h1 id="hero-heading">
+                Every Shipment Has a Journey. Make Sure Every Detail Is Ready.
+              </h1>
+              <p className="es-hero-sub">
+                Connect buyer orders, invoices, supplier evidence and shipment requirements.
+                Resolve discrepancies and identify fulfilment risks before your cargo reaches
+                the port.
+              </p>
+
+              <p className="es-hero-question">
+                <strong>Core pre-flight check:</strong> Is this shipment ready to file, and if not, what is missing?
+              </p>
+
+              <div className="es-hero-actions">
+                <button
+                  type="button"
+                  className="es-btn es-btn-amber es-btn-lg"
+                  onClick={onOpenWorkspace}
+                >
+                  Launch Pre-Flight
+                  <ArrowRightIcon size={16} />
+                </button>
+                <a href="#platform" className="es-btn es-btn-outline-light es-btn-lg">
+                  Explore the Platform
+                </a>
+              </div>
+
+              <ul className="es-hero-trust" aria-label="Platform foundations">
+                <li>
+                  <CheckCircleIcon size={15} />
+                  <span>Evidence-backed verification</span>
+                </li>
+                <li>
+                  <CheckCircleIcon size={15} />
+                  <span>Deterministic readiness checks</span>
+                </li>
+                <li>
+                  <CheckCircleIcon size={15} />
+                  <span>Connected shipment intelligence</span>
+                </li>
+              </ul>
             </div>
-            <div className="principle-line" aria-label="How ExportSarthi works">
-              <span>Evidence first</span><i aria-hidden="true" />
-              <span>Rules by date</span><i aria-hidden="true" />
-              <span>People resolve ambiguity</span>
-            </div>
-          </div>
-          <HeroIllustration />
-          <div className="hero-index" aria-hidden="true">01 / PREFLIGHT</div>
-        </section>
 
-        <section className="platform-band" id="platform" aria-label="Platform principles">
-          <div className="platform-band-lead">
-            <span className="band-overline">ONE QUESTION</span>
-            <p>Is this shipment ready to file—and if not, what is missing?</p>
-          </div>
-          <div className="platform-principle">
-            <span className="principle-number">A</span>
-            <p><strong>AI proposes.</strong><br />Evidence verifies.</p>
-          </div>
-          <div className="platform-principle">
-            <span className="principle-number">B</span>
-            <p><strong>Deterministic checks decide.</strong><br />People resolve ambiguity.</p>
-          </div>
-        </section>
-
-        <section className="workflow-section content-section" id="workflow" aria-labelledby="workflow-title">
-          <div className="section-lead">
-            <p className="section-kicker">A CLEARER WAY THROUGH</p>
-            <h2 id="workflow-title">From a pile of documents<br />to a reviewable decision.</h2>
-          </div>
-          <div className="workflow-steps">
-            <article className="workflow-step">
-              <span className="step-number">01</span>
-              <div className="step-rule" />
-              <h3>Bring the evidence together</h3>
-              <p>Upload shipment documents through the workspace. Facts and obligations keep their source references.</p>
-            </article>
-            <article className="workflow-step">
-              <span className="step-number">02</span>
-              <div className="step-rule" />
-              <h3>Review what applies</h3>
-              <p>Confirm buyer requirements, resolve amendment questions and surface unknowns for human review.</p>
-            </article>
-            <article className="workflow-step">
-              <span className="step-number">03</span>
-              <div className="step-rule" />
-              <h3>Evaluate the shipment</h3>
-              <p>See backend findings across obligations, milestones, dated rules and supported financial exposure.</p>
-            </article>
-          </div>
-        </section>
-
-        <section className="modules-section content-section" id="modules" aria-labelledby="modules-title">
-          <div className="section-heading-marketing">
-            <div>
-              <p className="section-kicker">SIX CONNECTED LENSES</p>
-              <h2 id="modules-title">One shipment. No loose ends.</h2>
-            </div>
-            <p className="section-aside">Each module contributes to the same canonical shipment workspace and final evaluation.</p>
-          </div>
-          <div className="marketing-module-grid">
-            {modules.map((module) => (
-              <article className="marketing-module-card" key={module.number} role="button" tabIndex={0} title="Open the workspace" onClick={onOpenWorkspace} onKeyDown={(e) => { if (e.key === 'Enter') onOpenWorkspace() }}>
-                <span className="marketing-module-number">{module.number}</span>
+            <aside
+              className="es-hero-readout"
+              aria-label="Illustrative shipment pre-flight summary"
+            >
+              <div className="es-readout-top">
+                <span className="es-readout-kicker">SHIPMENT PREFLIGHT</span>
+                <span className="es-pill es-pill-warning">NEEDS REVIEW</span>
+              </div>
+              <p className="es-readout-route">AL NOOR DEMO SCENARIO · UAE</p>
+              <dl className="es-readout-metrics">
                 <div>
-                  <p className="marketing-module-name">{module.name}</p>
-                  <h3>{module.title}</h3>
-                  <p>{module.description}</p>
+                  <dt>Obligation gate</dt>
+                  <dd className="tabular-nums">Source-linked review</dd>
                 </div>
-                <span className="module-arrow" aria-hidden="true">↗</span>
+                <div>
+                  <dt>Missing evidence</dt>
+                  <dd className="tabular-nums">Flagged unverifiable</dd>
+                </div>
+                <div>
+                  <dt>Decision engine</dt>
+                  <dd className="tabular-nums">Deterministic Python</dd>
+                </div>
+              </dl>
+              <p className="es-readout-footnote">
+                Illustrative demo structure · Live verdicts load in the workspace
+              </p>
+            </aside>
+          </div>
+        </section>
+
+        {/* Section 3: Workflow Introduction */}
+        <section className="es-section es-workflow" id="platform" aria-labelledby="workflow-heading">
+          <div className="es-container">
+            <div className="es-section-head es-section-head-split">
+              <div>
+                <p className="es-kicker">PRE-FLIGHT ARCHITECTURE</p>
+                <h2 id="workflow-heading">Your Export Journey. Verified Before Filing.</h2>
+              </div>
+              <p className="es-section-intro">
+                XportPRO manages export documentation and filing execution. ExportSarthi sits
+                directly ahead of filing as the evidence-backed pre-flight layer—catching
+                contradictions between buyer terms, supplier timelines, and dated rules before
+                cargo moves.
+              </p>
+            </div>
+
+            <ol className="es-pipeline" aria-label="ExportSarthi verification pipeline">
+              {WORKFLOW_STEPS.map((item, idx) => (
+                <li key={item.step} className="es-pipeline-step">
+                  <div className="es-pipeline-head">
+                    <span className="es-step-badge tabular-nums">{item.step}</span>
+                    {idx < WORKFLOW_STEPS.length - 1 && (
+                      <span className="es-pipeline-connector" aria-hidden="true">
+                        <ArrowRightIcon size={14} />
+                      </span>
+                    )}
+                  </div>
+                  <h3>{item.title}</h3>
+                  <p>{item.detail}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        {/* Section 4: Why ExportSarthi (Asymmetric Editorial Showcase) */}
+        <section
+          className="es-section es-section-tint"
+          id="solutions"
+          aria-labelledby="why-heading"
+        >
+          <div className="es-container">
+            <div className="es-section-head">
+              <p className="es-kicker">WHY EXPORTSARTHI</p>
+              <h2 id="why-heading">Built for operations teams who cannot afford a silent mismatch.</h2>
+              <p className="es-section-intro">
+                Spreadsheets and static checklists hide what changed between email revisions and
+                factory schedules. ExportSarthi keeps every check anchored to primary records.
+              </p>
+            </div>
+
+            <div className="es-why-bento">
+              {/* 1. Document Intelligence (Wide 7-col) */}
+              <article className="es-why-card es-why-wide">
+                <div className="es-why-copy">
+                  <span className="es-why-index">01 · DOCUMENT INTELLIGENCE</span>
+                  <h3>Every extracted fact carries its exact document coordinate.</h3>
+                  <p>
+                    Upload purchase orders, buyer emails, DOCX specs, or XLSX packing sheets.
+                    Proposed extractions keep page numbers, spreadsheet cells, and verified
+                    character offsets—never ungrounded summaries.
+                  </p>
+                </div>
+                <div className="es-mini-surface" aria-label="Illustrative document citation preview">
+                  <div className="es-mini-bar">
+                    <span>PO_ALNOOR_REV2.PDF</span>
+                    <span className="es-pill es-pill-warning">PROPOSED</span>
+                  </div>
+                  <blockquote className="es-mini-quote">
+                    “Delivery Incoterm: FOB Nhava Sheva. Export-grade 5-ply cartons required.”
+                  </blockquote>
+                  <div className="es-mini-meta">
+                    <span>Page 1 · chars 10–78</span>
+                    <span>Human confirmation required</span>
+                  </div>
+                </div>
               </article>
-            ))}
+
+              {/* 2. Three-Way Reconciliation (5-col) */}
+              <article className="es-why-card es-why-narrow">
+                <div className="es-why-copy">
+                  <span className="es-why-index">02 · THREE-WAY RECONCILIATION</span>
+                  <h3>Compare PO, invoice, and packing evidence before bank presentation.</h3>
+                  <p>
+                    Surface quantity, Incoterm, and documentary discrepancies across buyer orders
+                    and supplier paperwork while cargo can still be corrected.
+                  </p>
+                </div>
+                <div className="es-mini-table" aria-label="Illustrative reconciliation preview">
+                  <div className="es-mini-row es-mini-row-head">
+                    <span>Field</span>
+                    <span>PO</span>
+                    <span>Status</span>
+                  </div>
+                  <div className="es-mini-row">
+                    <span>Incoterm</span>
+                    <span>FOB</span>
+                    <span className="es-text-ready">Aligned</span>
+                  </div>
+                  <div className="es-mini-row">
+                    <span>Quantity</span>
+                    <span>5,200 pcs</span>
+                    <span className="es-text-blocked">Review</span>
+                  </div>
+                </div>
+              </article>
+
+              {/* 3. Buyer Obligation Verification (5-col) */}
+              <article className="es-why-card es-why-narrow">
+                <div className="es-why-copy">
+                  <span className="es-why-index">03 · BUYER OBLIGATION VERIFICATION</span>
+                  <h3>Applies-if is never confused with satisfied-if.</h3>
+                  <p>
+                    Missing evidence never turns green. Confirmed obligations stay UNVERIFIABLE
+                    until a reviewer links a supporting document and exact quotation.
+                  </p>
+                </div>
+                <div className="es-mini-surface">
+                  <div className="es-mini-bar">
+                    <span>CERTIFICATE OF ORIGIN</span>
+                    <span className="es-pill es-pill-unverifiable">UNVERIFIABLE</span>
+                  </div>
+                  <p className="es-mini-note">
+                    Confirmed requirement · Awaiting linked certificate quotation and offset check.
+                  </p>
+                </div>
+              </article>
+
+              {/* 4. Physical Shipment Feasibility (Wide 7-col) */}
+              <article className="es-why-card es-why-wide">
+                <div className="es-why-copy">
+                  <span className="es-why-index">04 · PHYSICAL SHIPMENT FEASIBILITY</span>
+                  <h3>Connect buyer promises directly to factory and port cut-offs.</h3>
+                  <p>
+                    Model procurement, production, testing, packing, and transport dependencies.
+                    See critical path, slack days, and which assumption is USER_INPUT versus
+                    TYPICAL before promising a vessel date.
+                  </p>
+                </div>
+                <div className="es-mini-schedule" aria-label="Illustrative schedule critical path">
+                  <div className="es-sched-track">
+                    <span className="es-sched-tag">Procurement</span>
+                    <div className="es-sched-bar"><span style={{ width: '28%' }} /></div>
+                    <small className="tabular-nums">Slack 0d</small>
+                  </div>
+                  <div className="es-sched-track">
+                    <span className="es-sched-tag">Production</span>
+                    <div className="es-sched-bar"><span style={{ width: '64%' }} /></div>
+                    <small className="tabular-nums">Critical</small>
+                  </div>
+                  <div className="es-sched-track">
+                    <span className="es-sched-tag">Port cut-off</span>
+                    <div className="es-sched-bar is-alert"><span style={{ width: '92%' }} /></div>
+                    <small className="tabular-nums es-text-blocked">At risk</small>
+                  </div>
+                </div>
+              </article>
+            </div>
           </div>
         </section>
 
-        <section className="workspace-section content-section" id="workspace" aria-labelledby="workspace-title">
-          <div className="workspace-copy">
-            <p className="section-kicker">THE WORKING VIEW</p>
-            <h2 id="workspace-title">Built for the shipment in front of you.</h2>
+        {/* Section 5: Six Intelligence Capabilities */}
+        <section
+          className="es-section es-capabilities"
+          id="capabilities"
+          aria-labelledby="capabilities-heading"
+        >
+          <div className="es-container">
+            <div className="es-section-head es-section-head-split">
+              <div>
+                <p className="es-kicker">SIX CONNECTED MODULES</p>
+                <h2 id="capabilities-heading">One canonical shipment. Six deterministic lenses.</h2>
+              </div>
+              <p className="es-section-intro">
+                Every module reads and writes the same shipment record so an amendment, supplier
+                delay, or statutory date shift updates readiness across the entire consignment.
+              </p>
+            </div>
+
+            <div className="es-cap-explorer">
+              <div className="es-cap-tabs" role="tablist" aria-label="ExportSarthi intelligence modules">
+                {CAPABILITIES.map((cap) => {
+                  const selected = cap.id === activeCap.id
+                  return (
+                    <button
+                      key={cap.id}
+                      id={`tab-${cap.id}`}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      aria-controls={`panel-${cap.id}`}
+                      className={`es-cap-tab ${selected ? 'is-active' : ''}`}
+                      onClick={() => setActiveCapId(cap.id)}
+                    >
+                      <span className="es-cap-tab-num tabular-nums">{cap.number}</span>
+                      <span className="es-cap-tab-icon">{capabilityIcon(cap.id)}</span>
+                      <span className="es-cap-tab-text">
+                        <strong>{cap.name}</strong>
+                        <small>{cap.subtitle}</small>
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+
+              <div
+                id={`panel-${activeCap.id}`}
+                role="tabpanel"
+                aria-labelledby={`tab-${activeCap.id}`}
+                className="es-cap-stage"
+              >
+                <div className="es-cap-story">
+                  <div className="es-cap-title-row">
+                    <span className="es-cap-badge tabular-nums">Module {activeCap.number}</span>
+                    <span className="es-cap-sub">{activeCap.subtitle}</span>
+                  </div>
+                  <h3>{activeCap.name}</h3>
+                  <p className="es-cap-summary">{activeCap.summary}</p>
+                  <ul className="es-cap-bullets">
+                    {activeCap.howItWorks.map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                  <div className="es-cap-cta">
+                    <button
+                      type="button"
+                      className="es-btn es-btn-teal"
+                      onClick={onOpenWorkspace}
+                    >
+                      Open {activeCap.name} in Workspace
+                      <ArrowUpRightIcon size={15} />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="es-cap-preview" aria-label={`${activeCap.name} illustrative preview`}>
+                  <div className="es-cap-preview-head">
+                    <span>{activeCap.previewLabel}</span>
+                    <span className={`es-pill es-pill-${activeCap.previewBadgeTone}`}>
+                      {activeCap.previewBadge}
+                    </span>
+                  </div>
+                  <div className="es-cap-preview-body">
+                    {activeCap.previewRows.map((row) => (
+                      <div key={row.label} className="es-cap-preview-row">
+                        <span className="es-cap-row-label">{row.label}</span>
+                        <strong>{row.value}</strong>
+                        <small>{row.meta}</small>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Section 6: Benefits & Engineering Principles */}
+        <section className="es-section es-section-dark" aria-labelledby="benefits-heading">
+          <div className="es-container">
+            <div className="es-section-head es-section-head-split">
+              <div>
+                <p className="es-kicker es-kicker-amber">OPERATIONAL PRINCIPLES</p>
+                <h2 id="benefits-heading">AI proposes. Evidence verifies. Deterministic code decides.</h2>
+              </div>
+              <p className="es-section-intro es-intro-light">
+                Built so export managers and compliance reviewers stay in authority over every
+                contractual obligation, statutory date, and rupee or dollar at risk.
+              </p>
+            </div>
+
+            <div className="es-benefits-grid">
+              <article className="es-benefit-item">
+                <h3>Zero silent optimism</h3>
+                <p>
+                  Unknown documents, missing quotations, and unverified statutory rules remain
+                  visibly flagged as UNVERIFIABLE rather than defaulting to ready.
+                </p>
+              </article>
+              <article className="es-benefit-item">
+                <h3>Immutable source trail</h3>
+                <p>
+                  Original uploaded files are preserved read-only. Human confirmations and
+                  fulfilment reviews append audited decision records.
+                </p>
+              </article>
+              <article className="es-benefit-item">
+                <h3>Deterministic without an AI key</h3>
+                <p>
+                  Structured parsers, quote resolution, schedule DAG math, Tithi replay, and
+                  Decimal exposure checks operate cleanly even when AI_PROVIDER=none.
+                </p>
+              </article>
+              <article className="es-benefit-item">
+                <h3>Honest financial separation</h3>
+                <p>
+                  Confirmed contractual penalties, unpriced risks, and verified incentive schedules
+                  are reported in separate buckets with explicit formulas.
+                </p>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        {/* Section 7: Actual Interactive Workspace Preview */}
+        <section
+          className="es-section es-workspace-showcase"
+          id="workspace"
+          aria-labelledby="workspace-heading"
+        >
+          <div className="es-container es-workspace-split">
+            <div className="es-workspace-copy">
+              <p className="es-kicker">OPERATIONAL WORKSPACE</p>
+              <h2 id="workspace-heading">
+                Calm, high-density control for the shipment in front of you.
+              </h2>
+              <p>
+                Create a shipment or inspect seeded walkthrough scenarios—from simulated garment
+                consignments to published LC court-case timelines and public tender schedules—all
+                powered by the authoritative FastAPI backend.
+              </p>
+              <ul className="es-check-list">
+                <li>
+                  <CheckCircleIcon size={16} />
+                  <span>One shipment selector across obligations, amendments, ops, Tithi, and graph</span>
+                </li>
+                <li>
+                  <CheckCircleIcon size={16} />
+                  <span>Independent API, PostgreSQL, and private Storage health indicators</span>
+                </li>
+                <li>
+                  <CheckCircleIcon size={16} />
+                  <span>Explicit loading, empty, unsupported-format, and offline states</span>
+                </li>
+              </ul>
+              <div className="es-workspace-actions">
+                <button
+                  type="button"
+                  className="es-btn es-btn-teal es-btn-lg"
+                  onClick={onOpenWorkspace}
+                >
+                  Open Shipment Workspace
+                  <ArrowRightIcon size={16} />
+                </button>
+              </div>
+            </div>
+
+            <div className="es-workspace-frame" aria-label="Illustrative workspace preview">
+              <div className="es-frame-chrome">
+                <div className="es-frame-dots" aria-hidden="true">
+                  <span /><span /><span />
+                </div>
+                <span className="es-frame-title">EXPORTSARTHI · SHIPMENT WORKSPACE</span>
+                <span className="es-pill es-pill-slate">ILLUSTRATIVE</span>
+              </div>
+              <div className="es-frame-body">
+                <div className="es-frame-rail" aria-hidden="true">
+                  <span className="es-rail-dot is-active" />
+                  <span className="es-rail-dot" />
+                  <span className="es-rail-dot" />
+                  <span className="es-rail-dot" />
+                  <span className="es-rail-dot" />
+                </div>
+                <div className="es-frame-canvas">
+                  <div className="es-frame-spine">
+                    <div>
+                      <span className="es-frame-eyebrow">READINESS SPINE</span>
+                      <strong>Is this shipment ready to file?</strong>
+                    </div>
+                    <span className="es-pill es-pill-warning">NEEDS REVIEW</span>
+                  </div>
+                  <div className="es-frame-kpis">
+                    <div>
+                      <small>VACHAN</small>
+                      <span>Source-quoted clauses</span>
+                    </div>
+                    <div>
+                      <small>FEASIBILITY</small>
+                      <span>Critical path &amp; slack</span>
+                    </div>
+                    <div>
+                      <small>EXPOSURE</small>
+                      <span>Decimal-safe ledger</span>
+                    </div>
+                  </div>
+                  <div className="es-frame-rows">
+                    <div className="es-frame-row">
+                      <span className="es-dot es-dot-amber" />
+                      <span>Purchase order extracted · human confirmation pending</span>
+                      <small>Vachan</small>
+                    </div>
+                    <div className="es-frame-row">
+                      <span className="es-dot es-dot-teal" />
+                      <span>Backend evaluation refreshes automatically on decision</span>
+                      <small>Engine</small>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <p className="es-frame-caption">
+                Illustrative interface only · not live shipment data
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* Section 8: Credibility & Architecture Verification */}
+        <section
+          className="es-section es-section-tint"
+          id="resources"
+          aria-labelledby="credibility-heading"
+        >
+          <div className="es-container">
+            <div className="es-section-head">
+              <p className="es-kicker">VERIFIED SYSTEM ARCHITECTURE</p>
+              <h2 id="credibility-heading">Engineered for auditability, not marketing claims.</h2>
+            </div>
+
+            <div className="es-metrics-row">
+              <div className="es-metric-card">
+                <strong className="tabular-nums">6 Modules</strong>
+                <span>Canonical workspace</span>
+                <p>Vachan, Amendments, Feasibility, Tithi, Money-at-Risk, and Impact Graph share one shipment evaluation.</p>
+              </div>
+              <div className="es-metric-card">
+                <strong className="tabular-nums">OpenAPI 3.1</strong>
+                <span>Authoritative FastAPI contract</span>
+                <p>Frontend renders backend decisions without duplicating legal rules or penalty math in the browser.</p>
+              </div>
+              <div className="es-metric-card">
+                <strong className="tabular-nums">Decimal-Safe</strong>
+                <span>Reproducible exposure math</span>
+                <p>Every financial line retains currency, base, formula, and source reference—or abstains as UNPRICED_RISK.</p>
+              </div>
+              <div className="es-metric-card">
+                <strong className="tabular-nums">Private Vault</strong>
+                <span>Immutable document storage</span>
+                <p>Originals live in private server-managed storage with append-only review audit events.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Section 9: Final Port CTA */}
+        <section className="es-closing-cta" aria-labelledby="closing-heading">
+          <picture className="es-closing-media" aria-hidden="true">
+            <source media="(max-width: 767px)" srcSet={portMobile} type="image/webp" />
+            <img
+              src={portDesktop}
+              alt=""
+              width={1344}
+              height={756}
+              loading="lazy"
+              decoding="async"
+            />
+          </picture>
+          <div className="es-closing-scrim" aria-hidden="true" />
+          <div className="es-container es-closing-inner">
+            <p className="es-eyebrow">PRE-FLIGHT VERIFICATION</p>
+            <h2 id="closing-heading">
+              Know What&apos;s Missing Before It Becomes a Shipment Problem.
+            </h2>
             <p>
-              Create or open a shipment, review its source material and work through the backend’s
-              findings. Readiness is never guessed from a polished screen.
+              Review buyer obligations, document revisions, schedule slack, dated rules, and
+              financial exposure from one calm workspace.
             </p>
-            <ul className="workspace-points">
-              <li><span aria-hidden="true">✓</span> One shipment context across every module</li>
-              <li><span aria-hidden="true">✓</span> Loading, empty and error states that tell you what happened</li>
-              <li><span aria-hidden="true">✓</span> Unknown evidence stays visibly unverifiable</li>
-            </ul>
-            <button className="button-primary" type="button" onClick={onOpenWorkspace}>
-              Enter the workspace <span aria-hidden="true">→</span>
-            </button>
-          </div>
-          <div className="workspace-preview" aria-label="Illustrative workspace preview">
-            <div className="preview-topbar">
-              <span className="preview-dots" aria-hidden="true"><i /><i /><i /></span>
-              <span>SHIPMENT WORKSPACE</span>
-              <span className="preview-label">ILLUSTRATIVE</span>
+            <div className="es-closing-actions">
+              <button
+                type="button"
+                className="es-btn es-btn-amber es-btn-lg"
+                onClick={onOpenWorkspace}
+              >
+                Launch Pre-Flight Workspace
+                <ArrowRightIcon size={16} />
+              </button>
             </div>
-            <div className="preview-body">
-              <div className="preview-rail" aria-hidden="true">
-                <BrandMark />
-                <span className="preview-rail-active" />
-                <span />
-                <span />
-                <span />
-              </div>
-              <div className="preview-content">
-                <p className="preview-eyebrow">SHIPMENT OVERVIEW</p>
-                <div className="preview-heading">
-                  <div><span className="preview-line preview-line-long" /><span className="preview-line preview-line-short" /></div>
-                  <span className="preview-status">Backend evaluation</span>
-                </div>
-                <div className="preview-summary">
-                  <div><span>BUYER OBLIGATIONS</span><i /></div>
-                  <div><span>SOURCE DOCUMENTS</span><i /></div>
-                  <div><span>OPEN QUESTIONS</span><i /></div>
-                </div>
-                <div className="preview-record">
-                  <span className="preview-record-mark" />
-                  <div><span className="preview-line preview-line-medium" /><span className="preview-line preview-line-long" /></div>
-                  <span className="preview-source">SOURCE LINKED</span>
-                </div>
-                <div className="preview-record">
-                  <span className="preview-record-mark preview-record-mark-amber" />
-                  <div><span className="preview-line preview-line-short" /><span className="preview-line preview-line-medium" /></div>
-                  <span className="preview-source">HUMAN REVIEW</span>
-                </div>
-                <div className="preview-note">Live shipment values and decisions appear only after connecting to the backend.</div>
-              </div>
-            </div>
-            <p className="preview-caption">Illustrative interface only · not live shipment data</p>
           </div>
-        </section>
-
-        <section className="closing-section" aria-labelledby="closing-title">
-          <div>
-            <p className="section-kicker">READY WHEN THE EVIDENCE IS</p>
-            <h2 id="closing-title">Start with one shipment.</h2>
-            <p>Bring its requirements, evidence and open questions into view.</p>
-          </div>
-          <button className="button-light" type="button" onClick={onOpenWorkspace}>
-            Open the workspace <span aria-hidden="true">→</span>
-          </button>
-          <span className="closing-coordinate" aria-hidden="true">EXPORTSARTHI / 01</span>
         </section>
       </main>
 
-      <footer className="site-footer">
-        <a className="site-brand footer-brand" href="#top" aria-label="ExportSarthi home">
-          <BrandMark />
-          <span><strong>ExportSarthi</strong><small>Export fulfilment intelligence</small></span>
-        </a>
-        <p>Evidence-backed preflight for export fulfilment.</p>
-        <a href="#top">Back to top ↑</a>
-        <small className="footer-note">Final shipment decisions are produced by the connected backend. Missing evidence is not treated as verified.</small>
+      {/* Section 10: Deep Marine Footer */}
+      <footer className="es-footer">
+        <div className="es-container es-footer-grid">
+          <div className="es-footer-brand">
+            <a className="es-brand" href="#top" aria-label="ExportSarthi back to top">
+              <BrandMark size={32} />
+              <span className="es-brand-text">
+                <strong>ExportSarthi</strong>
+                <small>Export Fulfilment Intelligence</small>
+              </span>
+            </a>
+            <p className="es-footer-desc">
+              Evidence-backed pre-flight decision layer for international trade operations, built
+              around XportPRO Problem Statement 2.
+            </p>
+          </div>
+
+          <div className="es-footer-col">
+            <h3>Platform</h3>
+            <ul>
+              <li><a href="#platform">Verification Pipeline</a></li>
+              <li><a href="#solutions">Why ExportSarthi</a></li>
+              <li><a href="#capabilities">Six Intelligence Modules</a></li>
+              <li><a href="#workspace">Operational Workspace</a></li>
+            </ul>
+          </div>
+
+          <div className="es-footer-col">
+            <h3>Team Void</h3>
+            <ul>
+              <li>Aman Rane</li>
+              <li>Harsh Gosavi</li>
+              <li>Omkar Musale</li>
+            </ul>
+          </div>
+
+          <div className="es-footer-col">
+            <h3>Decision Support Notice</h3>
+            <p className="es-footer-disclaimer">
+              ExportSarthi is a decision-support pre-flight workspace. All final verdicts, dated
+              rule evaluations, and financial calculations are produced deterministically by the
+              connected backend. Missing or unverified evidence is never treated as green.
+            </p>
+          </div>
+        </div>
+
+        <div className="es-container es-footer-bottom">
+          <span>
+            <ShipIcon size={14} /> ExportSarthi · Team Void · Working-branch baseline
+          </span>
+          <a href="#top">Back to top ↑</a>
+        </div>
       </footer>
     </div>
   )

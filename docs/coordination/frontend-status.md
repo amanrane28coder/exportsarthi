@@ -156,3 +156,35 @@ Next action required from backend agent: verify the frontend's remaining amendme
 - API contract: OpenAPI 3.1.0 / 0.1.9; unchanged.
 - Handoff: `HANDOFF: READY`; implementation SHA `703eb17`.
 - Next action required from backend agent: none; no API changes are needed. Frontend follow-up: review design feedback and continue against the existing contract.
+
+## Maritime Enterprise Redesign & Workspace Reorganization — 13 Dec 2026
+
+- Baseline: stashed prior uncommitted local WIP (`wip-prior-ui-attempt`) and fast-forwarded `Working-branch` to `542122c` (`fix(upload): auto-extract PO, deterministic AI fallback, 30s timeout`) before beginning implementation. Zero backend, OpenAPI, migration, or `.env` files were modified.
+- Hermes skills read & applied:
+  - `using-agent-skills` (`C:\Users\anand\AppData\Local\hermes\skills\using-agent-skills\SKILL.md`) — workflow sequencing, scope discipline, verify-before-done.
+  - `frontend-ui-engineering` (`C:\Users\anand\AppData\Local\hermes\skills\frontend-ui-engineering\SKILL.md`) — composable component structure, accessible interactive controls, responsive breakpoints, zero inline pixel hacks.
+  - `popular-web-designs` (`C:\Users\anand\AppData\Local\hermes\skills\creative\popular-web-designs\SKILL.md`) — Google Fonts pairing (`Plus Jakarta Sans` + `Inter` + `JetBrains Mono`) and crisp enterprise contrast patterns.
+  - `claude-design` (`C:\Users\anand\AppData\Local\hermes\skills\creative\claude-design\SKILL.md`) — Surface-First composition (Decide/Learn marketing surface vs. Operate/Monitor workspace surface) and anti-slop discipline (asymmetric bento instead of uniform card grids).
+  - `humanizer` (`C:\Users\anand\AppData\Local\hermes\skills\creative\humanizer\SKILL.md`) — direct operational copy without AI buzzwords, invented metrics, or filler conclusions.
+  - `imagegen` (`C:\Users\anand\AppData\Local\hermes\skills\imagegen\SKILL.md`) — generated original photorealistic maritime hero and twilight port assets via `image-generator` subagent, converted and cropped to WebP (`137 KB` desktop / `87 KB` mobile hero; `104 KB` desktop / `60 KB` mobile port).
+  - `react-best-practices` / `vercel-react-best-practices` (`C:\Users\anand\AppData\Local\hermes\skills\react-best-practices\SKILL.md`) — derived `selectedShipmentId` during render (eliminating the pre-existing `set-state-in-effect` oxlint warning) and preserved lazy loading for `ImpactGraphPanel`, `OperationsPanel`, and `VachanAmendmentsPanel`.
+  - `accessibility-engineering` (`C:\Users\anand\AppData\Local\hermes\skills\accessibility-engineering\SKILL.md`) — semantic landmarks, skip link, keyboard-accessible tabs (`role="tablist"`/`tab`/`tabpanel`), Escape-closing mobile drawer with focus restoration, `prefers-reduced-motion`, WCAG AA status tints/inks.
+  - `browser-testing-with-devtools` (`C:\Users\anand\AppData\Local\hermes\skills\browser-testing-with-devtools\SKILL.md`) — attempted Chrome DevTools MCP (`chrome_devtools` unavailable because Chrome remote debugging `DevToolsActivePort` was not enabled); verified live rendering, zero console/page errors, zero horizontal overflow across `1920`, `1440`, `1366`, `1024`, `768`, and `390` px viewports, and inspected 10 real Playwright Chromium screenshots (catching and fixing a `backdrop-filter` containing-block bug on the mobile navigation drawer and optimizing the document upload grid).
+- Assets created:
+  - `frontend/src/assets/maritime-hero.webp` & `maritime-hero-mobile.webp` (original aerial container-vessel photography, deep teal sea negative space on left, no text/logos).
+  - `frontend/src/assets/maritime-port.webp` & `maritime-port-mobile.webp` (original twilight industrial port gantry photography, no text/logos).
+- Files created/modified:
+  - `frontend/index.html`, `frontend/src/main.tsx`, `frontend/src/styles/tokens.css`, `frontend/src/components/Icons.tsx`, `frontend/src/components/SiteHeader.tsx`
+  - `frontend/src/LandingPage.tsx`, `frontend/src/LandingPage.css`
+  - `frontend/src/App.tsx`, `frontend/src/index.css`, `frontend/src/App.test.tsx`
+  - `frontend/src/ImpactGraphPanel.tsx`, `frontend/src/modules/operations/OperationsPanel.tsx`, `frontend/src/modules/vachan/VachanAmendments.css`
+  - `docs/coordination/frontend-status.md`
+- Packages: none added or changed.
+- Tests & checks (after final edit):
+  - `npm test -- --run` — 6 test files, 21 tests passed.
+  - `npm run lint` (`oxlint`) — 0 warnings, 0 errors.
+  - `npm run build` (`tsc -b && vite build`) — passed.
+  - Playwright Chromium visual/responsive QA — 0 console errors, 0 page errors, `scrollWidth === innerWidth` across `1920`, `1440`, `1366`, `1024`, `768`, `390` px on both homepage and workspace.
+- API contract: OpenAPI 3.1.0 / 0.2.0; unchanged.
+- Handoff: `HANDOFF: READY` on `Working-branch` (see latest commit).
+- Next action required from backend agent: none; frontend consumes existing contract endpoints.
