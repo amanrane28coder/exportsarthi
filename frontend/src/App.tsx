@@ -18,6 +18,7 @@ import {
 import LandingPage from './LandingPage'
 
 const ImpactGraphPanel = lazy(() => import('./ImpactGraphPanel'))
+const OperationsPanel = lazy(() => import('./modules/operations/OperationsPanel'))
 
 const modules = [
   { id: 'vachan', label: 'Vachan' },
@@ -658,6 +659,9 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
             />
             <Suspense fallback={<p className="muted" role="status">Loading interactive shipment graph…</p>}>
               <ImpactGraphPanel graph={workspace.data.impact_graph} />
+            </Suspense>
+            <Suspense fallback={<p className="muted" role="status">Loading operational intelligence…</p>}>
+              <OperationsPanel shipmentId={selectedShipmentId} />
             </Suspense>
           </section>
         )}

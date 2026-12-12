@@ -1,0 +1,20 @@
+openapi: 3.1.0
+info: {title: ExportSarthi Operations Module, version: 0.1.0}
+paths:
+  /api/v1/shipments/{shipment_id}/operations/records:
+    get: {summary: List operational records, responses: {'200': {description: Records}}}
+    post: {summary: Create operational record (all 12 types), responses: {'201': {description: Created}}}
+  /api/v1/shipments/{shipment_id}/operations/records/import-csv:
+    post: {summary: Source-labelled CSV import, responses: {'201': {description: Imported}}}
+  /api/v1/shipments/{shipment_id}/operations/feasibility/calculate:
+    post: {summary: Backward/forward working-day schedule, slack, critical path, responses: {'200': {description: Schedule}}}
+  /api/v1/shipments/{shipment_id}/operations/graph:
+    get: {summary: Operational dependency graph, responses: {'200': {description: Graph}}}
+  /api/v1/shipments/{shipment_id}/operations/simulate:
+    post: {summary: Reversible shift simulation, responses: {'200': {description: Before/after impact}}}
+  /api/v1/shipments/{shipment_id}/operations/simulate/{simulation_id}/confirm:
+    post: {summary: Confirm change and persist audit report, responses: {'200': {description: Report}}}
+  /api/v1/shipments/{shipment_id}/operations/simulate/{simulation_id}/cancel:
+    post: {summary: Cancel simulation, responses: {'200': {description: Cancelled}}}
+  /api/v1/shipments/{shipment_id}/operations/reports:
+    get: {summary: Persisted impact reports, responses: {'200': {description: Reports}}}

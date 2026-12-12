@@ -44,6 +44,7 @@ from app.models import (
     RuleReplayInput,
 )
 from app.persistence import build_repository
+from app.modules.operations.router import build_router as build_operations_router
 from app.storage import DocumentStorageError
 
 
@@ -52,6 +53,7 @@ repository = build_repository(settings)
 ai_provider: DocumentAIProvider | None = build_ai_provider(settings)
 
 app = FastAPI(title="ExportSarthi API", version="0.1.11")
+app.include_router(build_operations_router(repository))
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[origin.strip() for origin in settings.cors_origins.split(",")],
