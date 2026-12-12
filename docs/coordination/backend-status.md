@@ -372,3 +372,49 @@ Files changed: `backend/app/ai/**`, `backend/app/ingestion.py`, `backend/app/dom
 Tests: backend 59 passed; OpenAPI 0.1.11 valid; frontend 11 passed, build and lint passed.
 API contract version: 0.1.11.
 Next action required: fix `SUPABASE_DB_URL` (Session pooler + URL-encoded password) and update `AI_MODEL` to an active NIM model in ignored `backend/.env`, run `python -m app.supabase_smoke_test`, then run live upload/extract/persistence verification in the UI.
+## Workstream 3 — Regulatory and Financial Intelligence
+
+Date: 2026-12-12
+Role: Principal Trade Compliance and Financial Rules Engineer
+Branch: `feature/tithi-finance`, based on requested start SHA `1e8b6bd`.
+
+### Completed
+- Added a source allowlist for DGFT, CBIC, RBI, ICEGATE, APEDA and MPEDA.
+- Added versioned, review-gated Tithi rule records with publication/effective dates, explicit supersession, official-host validation, source excerpts, affected-shipment lookup and source-backed date replay explanations.
+- A proposed or stale/disputed rule is not activated. An approved, explicit successor suppresses the superseded rule only from the successor's effective date; unapproved successors do not change applicability.
+- Added typed Decimal penalty terms for daily percentage, fixed, tiered, quantity-shortfall and documentary clauses; grace periods, caps, multi-clause interaction, same-currency handling and source-quote verification.
+- Added source/review-gated incentive schedule calculations, effective date/HS/destination/export-category checks, explicit scheme exclusions and non-stackable-by-default behavior.
+- The only initial numerical schedule is the proposed RoDTEP Appendix 4R HS `03061610` row (2.2% FOB, capped at INR 69/kg, DTA scope, effective 2024-10-10 through 2026-12-31). No destination-specific rate is claimed. The 2026 continuation notice remains proposed because its effective-from interpretation needs human review. See `docs/coordination/workstreams/regulatory-finance.md`.
+- Added migration 005, persistent regulatory-source/schedule/review audit coverage, and a 0.2.0 OpenAPI contract plus module contract fragment.
+- Added a connected Regulatory Finance frontend module for date replay, source/rule review, notification metadata entry, explicit buyer clause terms and incentive schedule review/calculation. React collects inputs and renders backend decisions; it does not calculate amounts.
+- Notification entry is structured metadata and an excerpt; no fetch/OCR/document-parser importer is implemented. Reviewer IDs are caller-supplied and unauthenticated.
+
+### Files and packages
+- Backend: `backend/app/domain/tithi.py`, `backend/app/main.py`, `backend/app/models.py`, `backend/app/persistence.py`, `backend/app/repository.py`, `backend/app/modules/regulatory_finance/`, `backend/tests/modules/regulatory_finance/`, `backend/tests/test_persistence.py`.
+- Contract/data/docs: `docs/contracts/openapi.yaml`, `docs/contracts/modules/regulatory-finance.yaml`, `docs/coordination/workstreams/regulatory-finance.md`, `supabase/migrations/006_tithi_finance.sql`.
+- Frontend workstream module: `frontend/src/modules/regulatory-finance/`, `frontend/src/api/client.ts`, corresponding client tests, `frontend/src/App.tsx`, `frontend/src/App.test.tsx`, and `frontend/src/index.css`. Frontend status remains owned by the frontend agent.
+- No dependencies or lockfiles changed.
+
+### Verification
+- `backend`: `python -m pytest tests -q` — 58 passed.
+- `frontend`: `npm test -- --run` — 13 passed; `npm run build` and `npm run lint` passed.
+- `npx --yes @apidevtools/swagger-cli validate docs/contracts/openapi.yaml` — valid.
+- Same validator on `docs/contracts/modules/regulatory-finance.yaml` — valid.
+- `git diff --check` — passed.
+- SQLite persistence tests validate adapter restart and review audit events only; migration 005 has not been applied to a live Supabase project in this workstream.
+
+### Contract and handoff
+- API contract: OpenAPI 3.1.0 / 0.2.0; health reports API version 0.2.0.
+- Feature commit SHA: `490aa11` (`feat(regulatory-finance): add reviewed Tithi and incentive workflows`), pushed to `origin/feature/tithi-finance`.
+- Handoff/status commit SHA: `6283d96`, pushed to `origin/feature/tithi-finance`.
+- `git fetch origin` completed. `origin/Working-branch` has six commits ahead of the pinned start SHA; no remote `feature/tithi-finance` ref was listed. No pull was attempted because this branch is intentionally pinned to the requested older feature baseline and the worktree contains uncommitted changes.
+- User-owned `.vscode/settings.json`, `supabase/config.toml` and `supabase/functions/` changes were not edited or staged.
+- Exact next handoff: frontend owner should pull/inspect the feature integration and update frontend status; a human reviewer must validate the initial DGFT interpretation before activation. Apply migration 005 to Supabase only after confirming the target project and migration sequence.
+
+HANDOFF: READY
+Commit SHA: `490aa11` (feature), followed by handoff/status commit `6283d96`; both pushed to `origin/feature/tithi-finance`.
+Feature completed: Review-gated Tithi rule import/versioning/replay, sourced Decimal penalty and incentive ledger, migration 005, OpenAPI 0.2.0 and connected Regulatory Finance UI.
+Files changed: backend domain/API/models/persistence/tests, migration 005, root and module OpenAPI contracts, workstream handoff and the isolated frontend Regulatory Finance module/client integration.
+Tests: backend 58 passed; frontend 13 passed; frontend build and lint passed; both OpenAPI files validated; `git diff --check` passed.
+API contract version: 0.2.0.
+Next action required from other agent: pull this feature branch, verify the connected UI against the demo API and update frontend-status.md; do not activate the seeded RoDTEP records until a human confirms the legal interpretation and source excerpt.

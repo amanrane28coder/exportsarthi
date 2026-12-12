@@ -12,10 +12,17 @@ from app.models import (
     ExtractedFact,
     FinancialExposure,
     FulfilmentReview,
+    IncentiveSchedule,
     Obligation,
+    RegulatorySource,
     Shipment,
     SourceReference,
     StatutoryRule,
+)
+from app.modules.regulatory_finance.catalog import (
+    initial_incentive_schedules,
+    initial_tithi_rules,
+    regulatory_sources,
 )
 
 
@@ -58,6 +65,11 @@ class Repository(Protocol):
     def get_feasibility(self, shipment_id: UUID) -> dict | None: ...
     def add_statutory_rule(self, rule: StatutoryRule) -> StatutoryRule: ...
     def list_statutory_rules(self) -> list[StatutoryRule]: ...
+    def get_statutory_rule(self, rule_id: str) -> StatutoryRule | None: ...
+    def list_regulatory_sources(self) -> list[RegulatorySource]: ...
+    def add_incentive_schedule(self, schedule: IncentiveSchedule) -> IncentiveSchedule: ...
+    def update_incentive_schedule(self, schedule: IncentiveSchedule) -> IncentiveSchedule: ...
+    def list_incentive_schedules(self) -> list[IncentiveSchedule]: ...
     def add_exposure(self, shipment_id: UUID, exposure: FinancialExposure) -> FinancialExposure: ...
     def list_exposures(self, shipment_id: UUID) -> list[FinancialExposure]: ...
     def record_audit_event(self, shipment_id: UUID | None, event_type: str, previous_value: Any = None, new_value: Any = None, actor: str = "service") -> AuditEvent: ...
@@ -75,7 +87,15 @@ class InMemoryRepository:
         self.evaluations: dict[UUID, list[Evaluation]] = {}
         self.amendments: dict[UUID, list[Amendment]] = {}
         self.feasibility: dict[UUID, dict] = {}
-        self.statutory_rules: dict[str, StatutoryRule] = {}
+        self.statutory_rules: dict[str, StatutoryRule] = {
+            rule.id: rule for rule in initial_tithi_rules()
+        }
+        self.regulatory_sources: dict[str, RegulatorySource] = {
+            source.id: source for source in regulatory_sources()
+        }
+        self.incentive_schedules: dict[str, IncentiveSchedule] = {
+            schedule.id: schedule for schedule in initial_incentive_schedules()
+        }
         self.exposures: dict[UUID, list[FinancialExposure]] = {}
         self.extracted_facts: dict[UUID, list[ExtractedFact]] = {}
         self.audit_events: dict[UUID | None, list[AuditEvent]] = {}
@@ -357,6 +377,40 @@ class InMemoryRepository:
 
     def list_statutory_rules(self) -> list[StatutoryRule]:
         return list(self.statutory_rules.values())
+
+    def get_statutory_rule(self, rule_id: str) -> StatutoryRule | None:
+        return self.statutory_rules.get(rule_id)
+
+    def list_regulatory_sources(self) -> list[RegulatorySource]:
+        return list(self.regulatory_sources.values())
+
+    def add_incentive_schedule(self, schedule: IncentiveSchedule) -> IncentiveSchedule:
+        if schedule.id in self.incentive_schedules:
+            raise ValueError(f"Incentive schedule {schedule.id} already exists")
+        self.incentive_schedules[schedule.id] = schedule
+        self.record_audit_event(
+            None,
+            "incentive_schedule_imported",
+            new_value=schedule.model_dump(mode="json"),
+        )
+        return schedule
+
+    def list_incentive_schedules(self) -> list[IncentiveSchedule]:
+        return list(self.incentive_schedules.values())
+
+    def update_incentive_schedule(self, schedule: IncentiveSchedule) -> IncentiveSchedule:
+        previous = self.incentive_schedules.get(schedule.id)
+        if previous is None:
+            raise KeyError(schedule.id)
+        self.incentive_schedules[schedule.id] = schedule
+        self.record_audit_event(
+            None,
+            "incentive_schedule_reviewed",
+            previous_value=previous.model_dump(mode="json"),
+            new_value=schedule.model_dump(mode="json"),
+            actor=schedule.reviewer_id or "service",
+        )
+        return schedule
 
     def add_exposure(self, shipment_id: UUID, exposure: FinancialExposure) -> FinancialExposure:
         self.exposures.setdefault(shipment_id, []).append(exposure)

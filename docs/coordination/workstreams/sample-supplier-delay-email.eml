@@ -1,0 +1,10 @@
+From: Supplier Ops <ops@supplier.example>
+To: exports@buyer.example
+Subject: Fabric dispatch update (simulated sample)
+Date: Sat, 12 Dec 2026 18:30:00 +0530
+Content-Type: text/plain; charset=utf-8
+
+Hello team,
+Fabric dispatch is delayed by 4 days due to dyeing backlog.
+We will confirm the revised dispatch shortly.
+Regards, Supplier Ops (simulated sample, not a real supplier)

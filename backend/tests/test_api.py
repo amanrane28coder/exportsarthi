@@ -14,7 +14,7 @@ def test_health():
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
     assert response.json()["database"] == "not_configured"
-    assert response.json()["version"] == "0.1.11"
+    assert response.json()["version"] == "0.2.0"
     assert response.json()["storage"] == "not_configured"
 
 

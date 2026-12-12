@@ -1,0 +1,33 @@
+openapi: 3.1.0
+info: {title: ExportSarthi Operations Module, version: 0.1.0}
+paths:
+  /api/v1/shipments/{shipment_id}/operations/records:
+    get: {summary: List operational records, responses: {'200': {description: Records}}}
+    post: {summary: Create operational record (all 12 types), responses: {'201': {description: Created}}}
+  /api/v1/shipments/{shipment_id}/operations/records/import-csv:
+    post: {summary: Source-labelled CSV import, responses: {'201': {description: Imported}}}
+  /api/v1/shipments/{shipment_id}/operations/feasibility/calculate:
+    post: {summary: Backward/forward working-day schedule, slack, critical path, responses: {'200': {description: Schedule}}}
+  /api/v1/shipments/{shipment_id}/operations/graph:
+    get: {summary: Operational dependency graph, responses: {'200': {description: Graph}}}
+  /api/v1/shipments/{shipment_id}/operations/simulate:
+    post: {summary: Reversible shift simulation, responses: {'200': {description: Before/after impact}}}
+  /api/v1/shipments/{shipment_id}/operations/simulate/{simulation_id}/confirm:
+    post: {summary: Confirm change and persist audit report, responses: {'200': {description: Report}}}
+  /api/v1/shipments/{shipment_id}/operations/simulate/{simulation_id}/cancel:
+    post: {summary: Cancel simulation, responses: {'200': {description: Cancelled}}}
+  /api/v1/shipments/{shipment_id}/operations/reports:
+    get: {summary: Persisted impact reports, responses: {'200': {description: Reports}}}
+  /api/v1/shipments/{shipment_id}/operations/records/import-csv/preview:
+    post: {summary: CSV parse/validate/diff preview, no write, responses: {'200': {description: Preview rows/errors/valid}}}
+  /api/v1/shipments/{shipment_id}/operations/events:
+    get: {summary: List live events, optional status filter, responses: {'200': {description: Events}}}
+    post: {summary: Create PENDING live event (shift_days or new_values, evidence, provenance), responses: {'201': {description: Pending event}}}
+  /api/v1/shipments/{shipment_id}/operations/events/{event_id}/confirm:
+    post: {summary: Confirm event, apply change, persist impact report + audit, responses: {'200': {description: Event + impact report}}}
+  /api/v1/shipments/{shipment_id}/operations/events/{event_id}/reject:
+    post: {summary: Reject event, no record change, responses: {'200': {description: Rejected event}}}
+  /api/v1/shipments/{shipment_id}/operations/events/ingest-email:
+    post: {summary: Upload .eml/.txt supplier/buyer email, auto-extract PENDING event with evidence quote, responses: {'201': {description: Event + sender/subject/extraction}, '422': {description: NEEDS_REVIEW or unsupported file}}}
+  /api/v1/shipments/{shipment_id}/operations/public-feeds/status:
+    get: {summary: DGFT/CBIC public-feed registry, NEEDS_REVIEW, no fabricated data, responses: {'200': {description: Feeds with source/as-of}}}

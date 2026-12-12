@@ -107,12 +107,21 @@ export type Amendment = {
 
 export type Exposure = {
   id: string
-  exposure_type: 'confirmed_exposure' | 'unpriced_risk' | 'unverified_incentive' | 'verified_incentive'
+  shipment_id: string
+  obligation_id?: string | null
+  exposure_type: 'confirmed_exposure' | 'unpriced_risk' | 'unverified_incentive' | 'verified_incentive' | 'not_eligible'
   currency: string | null
   amount: string | null
   formula: string
   verification_status: string
   calculation_provenance?: string
+  source_url?: string | null
+  notification_reference?: string | null
+  schedule_id?: string | null
+  source_verified_on?: string | null
+  status_reason?: string | null
+  source?: Obligation['source'] | null
+  supporting_sources?: Obligation['source'][]
 }
 
 export type ImpactGraph = {
@@ -152,7 +161,22 @@ export type RuleReplay = {
   from_date: string
   to_date: string
   event_type?: string
-  changes: Array<Record<string, unknown>>
+  changes: Array<{
+    rule_id: string
+    change: string
+    status_before: string
+    status_after: string
+    explanation?: {
+      notification_reference?: string | null
+      source_url?: string | null
+      publication_date?: string | null
+      effective_from?: string | null
+      effective_to?: string | null
+      conditions?: string[]
+      previous_version_id?: string | null
+      changed_conditions?: Array<Record<string, unknown>>
+    }
+  }>
   evaluation_before?: Evaluation
   evaluation_after?: Evaluation
 }
@@ -160,6 +184,156 @@ export type RuleReplay = {
 export type PenaltyExposureRequest = {
   obligation_id: string
   delay_days?: number
+  terms?: PenaltyTerms
+  interaction?: 'single' | 'additive' | 'maximum' | 'unresolved'
+  additional_clauses?: Array<{
+    obligation_id: string
+    delay_days?: number
+    terms: PenaltyTerms
+  }>
+}
+
+export type PenaltyTier = {
+  from_delay_day: number
+  through_delay_day?: number
+  rate_percent_per_day: string
+}
+
+export type PenaltyTerms = {
+  penalty_type: 'daily_percentage' | 'fixed' | 'tiered_daily_percentage' | 'quantity_shortfall' | 'documentary'
+  currency: string
+  base?: 'contract_value' | 'shipment_value'
+  rate_percent_per_day?: string
+  fixed_amount?: string
+  amount_per_unit?: string
+  shortfall_quantity?: string
+  grace_period_days?: number
+  cap_amount?: string
+  tiers?: PenaltyTier[]
+  reviewer_id: string
+  reviewer_note?: string
+}
+
+export type StatutoryRule = {
+  id: string
+  rule_family_id: string
+  version_number: number
+  previous_version_id?: string | null
+  supersedes_rule_id?: string | null
+  rule_name: string
+  jurisdiction: string
+  hs_code_scope: string[]
+  destination_scope: string[]
+  publication_date?: string | null
+  effective_from?: string | null
+  effective_to?: string | null
+  source_url: string
+  notification_reference: string
+  verified_on: string
+  requirement: string
+  conditions: string[]
+  source_excerpt?: string | null
+  evidence_required: string[]
+  severity: 'block' | 'warning' | 'info'
+  source_status: 'unverified' | 'verified' | 'disputed' | 'stale'
+  review_status: 'proposed' | 'approved' | 'rejected' | 'needs_review'
+  reviewer_id?: string | null
+  reviewer_note?: string | null
+}
+
+export type RegulatorySource = {
+  id: string
+  authority: string
+  base_url: string
+  official_hosts: string[]
+  source_types: string[]
+}
+
+export type NotificationImportRequest = {
+  id: string
+  rule_family_id: string
+  rule_name: string
+  jurisdiction: string
+  hs_code_scope: string[]
+  destination_scope: string[]
+  publication_date: string
+  effective_from?: string | null
+  effective_to?: string | null
+  source_url: string
+  notification_reference: string
+  verified_on: string
+  requirement: string
+  conditions: string[]
+  evidence_required: string[]
+  previous_version_id?: string
+  supersedes_rule_id?: string
+  source_excerpt: string
+}
+
+export type RuleReviewRequest = {
+  decision: 'approve' | 'reject' | 'needs_review'
+  reviewer_id: string
+  reviewer_note?: string
+  source_verified?: boolean
+  source_status?: 'verified' | 'disputed' | 'stale'
+  effective_from?: string
+  effective_to?: string
+  conditions?: string[]
+}
+
+export type RuleReviewResponse = {
+  rule: StatutoryRule
+  affected_shipments: Array<{
+    shipment_id: string
+    shipment_reference?: string | null
+    status_at_effective_from: string
+  }>
+  truncated: boolean
+  reevaluation_required: boolean
+}
+
+export type IncentiveSchedule = {
+  id: string
+  scheme: 'RoDTEP' | 'Duty Drawback' | 'RoSCTL' | 'Advance Authorisation' | 'FTA'
+  hs_code_scope: string[]
+  destination_scope: string[]
+  eligible_export_types: Array<'DTA' | 'AA' | 'SEZ' | 'EOU'>
+  effective_from: string
+  effective_to?: string | null
+  publication_date: string
+  notification_reference: string
+  source_url: string
+  supporting_source_urls: string[]
+  source_excerpt: string
+  unit: string
+  currency: string
+  rate_percent?: string | null
+  cap_per_unit?: string | null
+  exclusions: string[]
+  excluded_schemes: string[]
+  stackable_with: string[]
+  verified_on: string
+  source_status: 'unverified' | 'verified' | 'disputed' | 'stale'
+  review_status: 'proposed' | 'approved' | 'rejected' | 'needs_review'
+  reviewer_id?: string | null
+  reviewer_note?: string | null
+}
+
+export type IncentiveScheduleReviewRequest = {
+  decision: 'approve' | 'reject' | 'needs_review'
+  reviewer_id: string
+  reviewer_note?: string
+  source_verified?: boolean
+  source_status?: 'verified' | 'disputed' | 'stale'
+}
+
+export type IncentiveCalculationRequest = {
+  scheme: IncentiveSchedule['scheme']
+  event_date: string
+  export_type: 'DTA' | 'AA' | 'SEZ' | 'EOU'
+  fob_value_inr: string
+  quantity_kg: string
+  other_schemes: string[]
 }
 
 export type ExtractionResult = {
@@ -303,6 +477,55 @@ export const api = {
           event_date_to: eventDateTo,
           event_type: eventType || undefined,
         }),
+      },
+    ),
+  listRegulatorySources: () =>
+    request<{ items: RegulatorySource[] }>('/regulatory/sources'),
+  listRegulatoryRules: () =>
+    request<{ items: StatutoryRule[] }>('/regulatory/rules'),
+  importRegulatoryNotification: (payload: NotificationImportRequest) =>
+    request<StatutoryRule>('/regulatory/notifications/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  listRegulatoryRuleVersions: (ruleId: string) =>
+    request<{ rule_family_id: string; items: StatutoryRule[] }>(
+      `/regulatory/rules/${encodeURIComponent(ruleId)}/versions`,
+    ),
+  reviewRegulatoryRule: (ruleId: string, payload: RuleReviewRequest) =>
+    request<RuleReviewResponse>(
+      `/regulatory/rules/${encodeURIComponent(ruleId)}/review`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+    ),
+  listIncentiveSchedules: () =>
+    request<{ items: IncentiveSchedule[] }>('/regulatory/incentive-schedules'),
+  importIncentiveSchedule: (payload: IncentiveSchedule) =>
+    request<IncentiveSchedule>('/regulatory/incentive-schedules', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  reviewIncentiveSchedule: (scheduleId: string, payload: IncentiveScheduleReviewRequest) =>
+    request<IncentiveSchedule>(
+      `/regulatory/incentive-schedules/${encodeURIComponent(scheduleId)}/review`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+    ),
+  calculateIncentive: (shipmentId: string, payload: IncentiveCalculationRequest) =>
+    request<Exposure>(
+      `/shipments/${encodeURIComponent(shipmentId)}/exposures/incentives`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
       },
     ),
   listExposures: (shipmentId: string) =>

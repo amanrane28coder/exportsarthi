@@ -54,7 +54,7 @@ describe('ExportSarthi workspace', () => {
         ? {
             status: 'degraded',
             service: 'exportsarthi',
-            version: '0.1.11',
+            version: '0.2.0',
             database: 'connected',
             storage: 'not_configured',
           }
@@ -149,7 +149,7 @@ describe('ExportSarthi workspace', () => {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
       const body = url.includes('/health')
-        ? { status: 'ok', service: 'exportsarthi', version: '0.1.11', database: 'connected', storage: 'connected' }
+        ? { status: 'ok', service: 'exportsarthi', version: '0.2.0', database: 'connected', storage: 'connected' }
         : url.endsWith('/shipments')
           ? { items: [shipment] }
           : url.includes('/workspace')

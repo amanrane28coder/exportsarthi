@@ -11,13 +11,19 @@ import {
 import {
   AmendmentPanel,
   EvaluationDetails,
-  ExposurePanel,
   FeasibilityPanel,
-  TithiPanel,
 } from './ShipmentModulePanels'
+import RegulatoryFinancePanel from './modules/regulatory-finance/RegulatoryFinancePanel'
+import { createVachanModuleApi } from './modules/vachan/api'
+
+const vachanApi = createVachanModuleApi()
 import LandingPage from './LandingPage'
 
 const ImpactGraphPanel = lazy(() => import('./ImpactGraphPanel'))
+const OperationsPanel = lazy(() => import('./modules/operations/OperationsPanel'))
+const VachanAmendmentsPanel = lazy(() =>
+  import('./modules/vachan/VachanAmendmentsPanel').then((m) => ({ default: m.VachanAmendmentsPanel })),
+)
 
 const modules = [
   { id: 'vachan', label: 'Vachan' },
@@ -220,25 +226,6 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
       queryClient.invalidateQueries({ queryKey: ['workspace', selectedShipmentId] })
     },
   })
-  const replayTithi = useMutation({
-    mutationFn: ({ shipmentId, fromDate, toDate, eventType }: {
-      shipmentId: string
-      fromDate: string
-      toDate: string
-      eventType: string
-    }) => api.replayTithi(shipmentId, fromDate, toDate, eventType || undefined),
-  })
-  const createExposure = useMutation({
-    mutationFn: ({ obligationId, delayDays }: { obligationId: string; delayDays?: number }) =>
-      api.createPenaltyExposure(selectedShipmentId as string, {
-        obligation_id: obligationId,
-        delay_days: delayDays,
-      }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['workspace', selectedShipmentId] })
-    },
-  })
-
   const selectedShipment = shipments.data?.items.find(
     (shipment) => shipment.id === selectedShipmentId,
   )
@@ -641,23 +628,19 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
               pending={saveFeasibility.isPending}
               error={saveFeasibility.error}
             />
-            <TithiPanel
-              onReplay={(fromDate, toDate, eventType) =>
-                replayTithi.mutate({ shipmentId: selectedShipmentId, fromDate, toDate, eventType })
-              }
-              result={replayTithi.variables?.shipmentId === selectedShipmentId ? replayTithi.data : undefined}
-              pending={replayTithi.isPending}
-              error={replayTithi.variables?.shipmentId === selectedShipmentId ? replayTithi.error : null}
-            />
-            <ExposurePanel
+            <RegulatoryFinancePanel
+              shipmentId={selectedShipmentId}
               exposures={workspace.data.exposures}
               obligations={workspace.data.obligations}
-              onCreate={(obligationId, delayDays) => createExposure.mutate({ obligationId, delayDays })}
-              pending={createExposure.isPending}
-              error={createExposure.error}
             />
             <Suspense fallback={<p className="muted" role="status">Loading interactive shipment graph…</p>}>
               <ImpactGraphPanel graph={workspace.data.impact_graph} />
+            </Suspense>
+            <Suspense fallback={<p className="muted" role="status">Loading operational intelligence…</p>}>
+              <OperationsPanel shipmentId={selectedShipmentId} />
+            </Suspense>
+            <Suspense fallback={<p className="muted" role="status">Loading Vachan amendments…</p>}>
+              <VachanAmendmentsPanel shipmentId={selectedShipmentId} api={vachanApi} />
             </Suspense>
           </section>
         )}

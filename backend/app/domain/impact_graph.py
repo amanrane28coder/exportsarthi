@@ -159,7 +159,9 @@ def build_impact_graph(
             "type": "statutory_rule",
             "label": rule.rule_name,
             "status": (
-                "event_date_required"
+                "review_pending"
+                if rule.review_status != "approved"
+                else "event_date_required"
                 if hs_matches is True and destination_matches is True
                 else "scope_unverifiable"
             ),
@@ -168,7 +170,11 @@ def build_impact_graph(
                 "notification_reference": rule.notification_reference,
                 "verified_on": rule.verified_on.isoformat(),
                 "source_status": rule.source_status,
-                "effective_from": rule.effective_from.isoformat(),
+                "review_status": rule.review_status,
+                "version_number": rule.version_number,
+                "previous_version_id": rule.previous_version_id,
+                "supersedes_rule_id": rule.supersedes_rule_id,
+                "effective_from": rule.effective_from.isoformat() if rule.effective_from else None,
                 "effective_to": rule.effective_to.isoformat() if rule.effective_to else None,
             },
         })
@@ -182,10 +188,10 @@ def build_impact_graph(
             "label": (
                 f"{exposure.currency or 'Unpriced'} {exposure.amount}"
                 if exposure.amount is not None
-                else "Unpriced contractual risk"
+                else exposure.exposure_type.replace("_", " ")
             ),
             "status": exposure.exposure_type,
-            "source": exposure.source.model_dump(mode="json"),
+            "source": exposure.source.model_dump(mode="json") if exposure.source else None,
             "metadata": exposure.model_dump(mode="json"),
         })
         if exposure.obligation_id:
