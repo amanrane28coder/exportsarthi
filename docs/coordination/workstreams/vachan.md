@@ -172,7 +172,9 @@ Live NVIDIA, private Storage, and Supabase PostgreSQL requests were not run.
 
 ## Tests and handoff
 
-Implementation commit SHA: pending commit.
+Implementation commit SHA: `41fab4d8bc88b7bb8bd268d023376a900e15d9c4`.
+Branch: `feature/vachan-amendments` (isolated from the newer
+`origin/Working-branch` integration commits).
 
 - Full backend regression: **69 passed**, including **24 Vachan module tests**.
 - Frontend tests: **13 passed**; TypeScript/Vite production build passed;
@@ -183,4 +185,20 @@ Implementation commit SHA: pending commit.
   Vite emitted a non-failing dependency directive warning for
   `react-compiler-runtime`.
 - Remote database migration, NVIDIA, and Supabase Storage smoke tests: pending
-  human project credentials and approval.
+  live project connection and human approval.
+
+### Handoff
+
+- The integration owner can mount the isolated router and use the panel adapter
+  using the snippets above; central integration files were intentionally left
+  unchanged.
+- Team lead: add migration 003 to `HUMAN_ACTIONS.md` (the current checklist
+  lists only migrations 001 and 002), and retain the requirement for
+  shipment-level authorization before exposing these routes.
+- Human: apply migrations 001, 002, then 003 to the selected Supabase project;
+  verify the private `shipment-documents` bucket and server-only credentials;
+  then run live database/Storage smoke tests. No production success is claimed.
+- Before merging to `Working-branch`, compare this isolated implementation
+  with the later Phase 1 work already on `origin/Working-branch`; this branch
+  was kept on its requested `1e8b6bd` base and does not include unrelated
+  integration commits.
