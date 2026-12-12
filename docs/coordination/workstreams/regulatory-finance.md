@@ -74,6 +74,7 @@ Validate the root API contract: `npx --yes @apidevtools/swagger-cli validate doc
 
 ## Remaining verification and handoff
 
+- Implementation commit: `490aa11` (`feat(regulatory-finance): add reviewed Tithi and incentive workflows`); push pending.
 - Independently verify the catalogue's source interpretation and the continuation effective date before activating either seeded record.
 - Add official schedules only after primary-source review; no unsupported scheme stacking or missing rates should be filled in.
 - The notification importer is structured/manual, not a document-fetch/parser pipeline.

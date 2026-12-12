@@ -299,7 +299,15 @@ Branch: `feature/tithi-finance`, based on requested start SHA `1e8b6bd`.
 
 ### Contract and handoff
 - API contract: OpenAPI 3.1.0 / 0.2.0; health reports API version 0.2.0.
-- Commit SHA/push: pending.
+- Feature commit SHA: `490aa11` (`feat(regulatory-finance): add reviewed Tithi and incentive workflows`); status update/push pending.
 - `git fetch origin` completed. `origin/Working-branch` has six commits ahead of the pinned start SHA; no remote `feature/tithi-finance` ref was listed. No pull was attempted because this branch is intentionally pinned to the requested older feature baseline and the worktree contains uncommitted changes.
 - User-owned `.vscode/settings.json`, `supabase/config.toml` and `supabase/functions/` changes were not edited or staged.
 - Exact next handoff: frontend owner should pull/inspect the feature integration and update frontend status; a human reviewer must validate the initial DGFT interpretation before activation. Apply migration 005 to Supabase only after confirming the target project and migration sequence.
+
+HANDOFF: READY
+Commit SHA: `490aa11` (feature commit; push pending).
+Feature completed: Review-gated Tithi rule import/versioning/replay, sourced Decimal penalty and incentive ledger, migration 005, OpenAPI 0.2.0 and connected Regulatory Finance UI.
+Files changed: backend domain/API/models/persistence/tests, migration 005, root and module OpenAPI contracts, workstream handoff and the isolated frontend Regulatory Finance module/client integration.
+Tests: backend 58 passed; frontend 13 passed; frontend build and lint passed; both OpenAPI files validated; `git diff --check` passed.
+API contract version: 0.2.0.
+Next action required from other agent: pull this feature branch, verify the connected UI against the demo API and update frontend-status.md; do not activate the seeded RoDTEP records until a human confirms the legal interpretation and source excerpt.
