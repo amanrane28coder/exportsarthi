@@ -418,3 +418,20 @@ Files changed: backend domain/API/models/persistence/tests, migration 005, root 
 Tests: backend 58 passed; frontend 13 passed; frontend build and lint passed; both OpenAPI files validated; `git diff --check` passed.
 API contract version: 0.2.0.
 Next action required from other agent: pull this feature branch, verify the connected UI against the demo API and update frontend-status.md; do not activate the seeded RoDTEP records until a human confirms the legal interpretation and source excerpt.
+
+## Working-branch QA and Operations persistence — 13 Dec 2026
+
+- Implementation commits pushed to `origin/Working-branch`: `6d634dd` (Operations persistence, transactional store changes and backend regressions) and `0e0e44b` (QA fixes, migration 007, contract and frontend integration).
+- Added the PostgreSQL Operations adapter and migration 007 for durable schedule inputs and event planning dates. Operations simulations remain transient; no live Supabase migration or credential-backed test was performed.
+- Added percentage-of-base penalty caps to the 0.2.0 API contract; improved unavailable Tithi catalogue reporting, operations validation/error handling, CSV import safety, email date handling, and graph layout.
+- No dependencies or lockfiles changed. The `backend/exportsarthi_backend.egg-info/` metadata was already included in the local backend implementation commit; no environment files or credentials were staged.
+- Verification after rebase: backend 119 passed; frontend 25 passed; frontend lint and production build passed; OpenAPI YAML parsed; `git diff --check` passed.
+- API contract: OpenAPI 3.1.0 / 0.2.0.
+
+HANDOFF: READY
+Commit SHA: `0e0e44b437197be200be34f74c897e27bbb4eb80` (implementation; pushed).
+Feature completed: Operations persistence and QA fixes integrated on `Working-branch`.
+Files changed: backend Operations adapter/store/router and tests; migration 007; OpenAPI 0.2.0; frontend Operations, Regulatory Finance, Vachan, graph and workspace integration/tests.
+Tests: backend 119 passed; frontend 25 passed; lint/build/OpenAPI YAML parse/diff check passed.
+API contract version: 0.2.0.
+Next action required from frontend agent: pull `Working-branch`, verify the integrated Operations and module workflows, and update frontend status; human Supabase migration/smoke testing remains pending.
