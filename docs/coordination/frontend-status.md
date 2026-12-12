@@ -20,6 +20,8 @@
 - Added exact-evidence review controls for confirmed Vachan obligations.
 - Added typed client paths for amendments, feasibility, Tithi replay, exposures, impact graph and audit.
 - The workspace cards now render real workspace module counts and statuses.
+- Added document upload/extraction client methods.
+- Added amendment timeline, exposure ledger and backend impact-node views.
 
 ## Files created/modified
 - `frontend/package.json`
@@ -50,7 +52,7 @@
 ## Tests
 - Red: workspace test failed against the Vite starter as expected.
 - Green: `npm test -- --run` — 2 test files passed.
-- `npm test -- --run` — 4 tests passed after complete 0.1.8 workspace API integration.
+- `npm test -- --run` — 5 tests passed after document/amendment/graph integration.
 - `npm run build` — passed.
 - `npm run lint` — passed.
 - Live browser: create shipment reached FastAPI 0.1.8 and returned NEEDS_REVIEW with 0 blockers / 5 unverifiable items.
@@ -64,7 +66,7 @@
 - No endpoint implementation or live shipment response is claimed.
 
 ## Latest commit
-- Implementation commit: `d37a882`.
+- Implementation commit: `0912f5b`.
 - Push status: pending status commit/push.
 
 ACKNOWLEDGED: backend impact graph handoff `dc8147f`, contract 0.1.6.
@@ -87,8 +89,8 @@ Next action required from backend agent: none for foundation; keep contract and 
 - Frontend Agent: next vertical slice is document upload/extraction, then amendment resolution and impact graph interaction.
 
 HANDOFF: READY
-Commit SHA: `d37a882`
-Feature completed: connected create/open shipment, Vachan confirmation/rejection, 0.1.8 fulfilment review, dated evaluation and all remaining workspace API paths.
-Files changed: `frontend/src/App.tsx`, `frontend/src/api/client.ts`, `frontend/src/api/client.test.ts`, `docs/coordination/frontend-status.md`.
-Tests: frontend 4 passed; build/lint passed; backend 45 passed; OpenAPI 0.1.8 valid.
+Commit SHA: `0912f5b`
+Feature completed: documents, amendments, exposures and impact graph now consume the 0.1.8 workspace API in the React shell; fulfilment and dated evaluation remain connected.
+Files changed: `frontend/src/App.tsx`, `frontend/src/api/client.ts`, `frontend/src/api/client.test.ts`, `frontend/src/index.css`, `docs/coordination/frontend-status.md`.
+Tests: frontend 5 passed; build/lint passed; backend 45 passed; OpenAPI 0.1.8 valid.
 Next action required from backend agent: implement Supabase human setup/production persistence; frontend will integrate the same contract without storage assumptions.
