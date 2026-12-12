@@ -1,0 +1,134 @@
+from datetime import date, datetime
+from decimal import Decimal
+from enum import Enum
+from typing import Any
+from uuid import UUID, uuid4
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class ShipmentCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    shipment_reference: str | None = None
+    buyer_name: str
+    seller_name: str | None = None
+    product_description: str
+    hs_code: str | None = None
+    destination_country: str
+    port_of_loading: str | None = None
+    incoterm: str | None = None
+    currency: str | None = None
+    quantity: str | None = None
+    quantity_unit: str | None = None
+    contract_value: str | None = None
+    expected_delivery_date: date | None = None
+    latest_shipment_date: date | None = None
+    payment_terms: str | None = None
+
+    has_iec: bool | None = None
+    has_ad_code: bool | None = None
+    has_gst_lut: bool | None = None
+    igst_paid: bool | None = None
+    has_rcmc: bool | None = None
+    msme: bool | None = None
+    imported_inputs: bool | None = None
+    transport_mode: str | None = None
+
+
+class ShipmentPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    buyer_name: str | None = None
+    seller_name: str | None = None
+    product_description: str | None = None
+    hs_code: str | None = None
+    destination_country: str | None = None
+    port_of_loading: str | None = None
+    incoterm: str | None = None
+    currency: str | None = None
+    quantity: str | None = None
+    quantity_unit: str | None = None
+    contract_value: str | None = None
+    expected_delivery_date: date | None = None
+    latest_shipment_date: date | None = None
+    payment_terms: str | None = None
+    has_iec: bool | None = None
+    has_ad_code: bool | None = None
+    has_gst_lut: bool | None = None
+    igst_paid: bool | None = None
+    has_rcmc: bool | None = None
+    msme: bool | None = None
+    imported_inputs: bool | None = None
+    transport_mode: str | None = None
+
+
+class Shipment(ShipmentCreate):
+    id: UUID
+    created_at: datetime
+    updated_at: datetime
+
+
+class SourceReference(BaseModel):
+    document_id: str
+    page_number: int | None = Field(default=None, ge=1)
+    start_character: int | None = Field(default=None, ge=0)
+    end_character: int | None = Field(default=None, ge=0)
+    quoted_text: str
+    normalized_bbox: list[float] | None = None
+
+
+class Document(BaseModel):
+    id: UUID
+    document_type: str
+    filename: str
+    mime_type: str | None = None
+    processing_status: str
+    uploaded_at: datetime
+    source_reference_count: int = 0
+
+
+class ExtractedFact(BaseModel):
+    id: UUID = Field(default_factory=uuid4)
+    field_name: str
+    proposed_value: Any = None
+    normalized_value: Any = None
+    confidence: float = Field(ge=0, le=1)
+    verification_status: str
+    source: SourceReference
+
+
+class Obligation(BaseModel):
+    id: UUID = Field(default_factory=uuid4)
+    obligation_type: str
+    requirement: str
+    applies_if: dict[str, Any] = Field(default_factory=dict)
+    satisfied_if: dict[str, Any] = Field(default_factory=dict)
+    severity: str
+    effective_from: date | None = None
+    effective_to: date | None = None
+    supersedes_id: UUID | None = None
+    evidence_required: list[str] = Field(default_factory=list)
+    source: SourceReference
+    confirmation_status: str = "proposed"
+    fulfilment_status: str = "unverifiable"
+
+
+class Finding(BaseModel):
+    code: str
+    message: str
+    severity: str
+    basis: str
+
+
+class Evaluation(BaseModel):
+    id: UUID = Field(default_factory=uuid4)
+    shipment_id: UUID
+    evaluated_at: datetime
+    ruleset_version: str
+    verdict: str
+    blockers: list[Finding] = Field(default_factory=list)
+    warnings: list[Finding] = Field(default_factory=list)
+    unverifiable_items: list[Finding] = Field(default_factory=list)
+    exposure_summary: dict[str, Any] = Field(default_factory=dict)
+    recommended_actions: list[Finding] = Field(default_factory=list)

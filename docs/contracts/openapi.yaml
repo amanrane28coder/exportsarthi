@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExportSarthi API
-  version: 0.1.1
+  version: 0.1.2
   description: Initial shared contract for React/Vite frontend and FastAPI backend. Backend is authoritative for business decisions.
 servers:
   - url: http://localhost:8000/api/v1
@@ -386,6 +386,14 @@ components:
         expected_delivery_date: {type: string, format: date}
         latest_shipment_date: {type: string, format: date}
         payment_terms: {type: string}
+        has_iec: {type: boolean}
+        has_ad_code: {type: boolean}
+        has_gst_lut: {type: boolean}
+        igst_paid: {type: boolean}
+        has_rcmc: {type: boolean}
+        msme: {type: boolean}
+        imported_inputs: {type: boolean}
+        transport_mode: {type: string, enum: [sea, air]}
     ShipmentPatch:
       type: object
       additionalProperties: false
@@ -404,6 +412,14 @@ components:
         expected_delivery_date: {type: string, format: date}
         latest_shipment_date: {type: string, format: date}
         payment_terms: {type: string}
+        has_iec: {type: boolean}
+        has_ad_code: {type: boolean}
+        has_gst_lut: {type: boolean}
+        igst_paid: {type: boolean}
+        has_rcmc: {type: boolean}
+        msme: {type: boolean}
+        imported_inputs: {type: boolean}
+        transport_mode: {type: string, enum: [sea, air]}
     Shipment:
       allOf:
         - $ref: "#/components/schemas/ShipmentCreate"
