@@ -92,7 +92,7 @@ Use Supabase PostgreSQL as managed database and private Supabase Storage for ori
 ## Latest commit
 Documentation reset commit: `7a6f1af`.
 Implementation commit/push: `2f362c1`, `348b11a` pushed to `Working-branch`.
-Vachan slice commit/push: pending.
+Vachan slice commit/push: `eba2e1a`.
 
 ## Human actions
 Update HUMAN_ACTIONS.md when Supabase project creation, credentials, CLI login, migrations, hosting, AI provider key or sponsor access is needed.
@@ -109,4 +109,10 @@ slice, then continue with feasibility and the remaining modules. Supabase live
 persistence remains blocked until human project credentials and review are
 available; retain the explicit demo adapter meanwhile.
 
-HANDOFF: READY after Vachan slice push
+HANDOFF: READY
+Commit SHA: `eba2e1a`
+Feature completed: TXT/CSV/EML upload bytes in demo memory adapter; source-exact, character-spanned proposed obligations; idempotent extraction; confirm/reject decision endpoint.
+Files changed: `backend/app/domain/vachan.py`, `backend/app/main.py`, `backend/app/repository.py`, `backend/tests/test_api.py`, `backend/tests/test_legacy_gate.py`, this status file.
+Tests: `backend/.venv/Scripts/python.exe -m pytest -q` — 10 passed.
+API contract version: 0.1.2 (no breaking contract changes).
+Next action required from other agent: frontend may integrate the current shipment document upload, extraction, obligation list, and decision routes; PDF extraction remains explicitly unsupported.
