@@ -7,12 +7,14 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
 from app.domain.legacy_gate import evaluate_legacy_gate
+from app.domain.feasibility import InvalidDependencyGraph, plan_feasibility
 from app.domain.vachan import propose_obligations
 from app.models import (
     Amendment,
     AmendmentDecision,
     Document,
     Evaluation,
+    FeasibilityPlanInput,
     Obligation,
     Shipment,
     ShipmentCreate,
@@ -86,7 +88,7 @@ def get_workspace(shipment_id: UUID):
         "documents": repository.list_documents(shipment_id),
         "obligations": repository.list_obligations(shipment_id),
         "amendments": [],
-        "feasibility": {"status": "unverifiable", "milestones": [], "dependencies": [], "critical_path": [], "assumptions": ["No Supabase or user-defined planning inputs are configured"]},
+        "feasibility": repository.get_feasibility(shipment_id) or {"status": "unverifiable", "milestones": [], "dependencies": [], "critical_path": [], "assumptions": ["No user-provided schedule durations are configured"]},
         "exposures": [],
         "impact_graph": {"nodes": [], "edges": []},
         "evaluation": evaluation,
@@ -100,6 +102,35 @@ def evaluate(shipment_id: UUID, payload: dict | None = None):
         raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Shipment was not found"})
     evaluation = evaluate_legacy_gate(shipment)
     return repository.add_evaluation(shipment_id, evaluation)
+
+
+@app.get("/api/v1/shipments/{shipment_id}/feasibility")
+def get_feasibility(shipment_id: UUID):
+    shipment = repository.get_shipment(shipment_id)
+    if not shipment:
+        raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Shipment was not found"})
+    return repository.get_feasibility(shipment_id) or {
+        "status": "unverifiable",
+        "milestones": [],
+        "dependencies": [],
+        "critical_path": [],
+        "assumptions": ["No user-provided schedule durations are configured"],
+    }
+
+
+@app.put("/api/v1/shipments/{shipment_id}/feasibility")
+def set_feasibility(shipment_id: UUID, payload: FeasibilityPlanInput):
+    shipment = repository.get_shipment(shipment_id)
+    if not shipment:
+        raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Shipment was not found"})
+    try:
+        result = plan_feasibility(payload)
+    except InvalidDependencyGraph as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={"error": "invalid_dependency_graph", "message": str(exc)},
+        ) from exc
+    return repository.set_feasibility(shipment_id, result)
 
 
 @app.post("/api/v1/shipments/{shipment_id}/documents", status_code=201)

@@ -22,6 +22,8 @@ class Repository(Protocol):
     def get_amendment(self, shipment_id: UUID, amendment_id: UUID) -> Amendment | None: ...
     def update_amendment(self, shipment_id: UUID, amendment: Amendment) -> Amendment: ...
     def set_obligation_status(self, shipment_id: UUID, obligation_id: UUID, status: str) -> Obligation | None: ...
+    def set_feasibility(self, shipment_id: UUID, result: dict) -> dict: ...
+    def get_feasibility(self, shipment_id: UUID) -> dict | None: ...
 
 
 class InMemoryRepository:
@@ -32,6 +34,7 @@ class InMemoryRepository:
         self.obligations: dict[UUID, list[Obligation]] = {}
         self.evaluations: dict[UUID, list[Evaluation]] = {}
         self.amendments: dict[UUID, list[Amendment]] = {}
+        self.feasibility: dict[UUID, dict] = {}
 
     def list_shipments(self, search: str | None = None, limit: int = 20) -> list[Shipment]:
         values = list(self.shipments.values())
@@ -129,3 +132,10 @@ class InMemoryRepository:
                 self.obligations[shipment_id][index] = updated
                 return updated
         return None
+
+    def set_feasibility(self, shipment_id: UUID, result: dict) -> dict:
+        self.feasibility[shipment_id] = result
+        return result
+
+    def get_feasibility(self, shipment_id: UUID) -> dict | None:
+        return self.feasibility.get(shipment_id)

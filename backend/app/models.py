@@ -128,6 +128,20 @@ class AmendmentDecision(BaseModel):
     reviewer_note: str | None = None
 
 
+class FeasibilityTask(BaseModel):
+    id: str
+    name: str
+    duration_days: int | None = Field(default=None, ge=0)
+    provenance: Literal["VERIFIED", "TYPICAL", "USER_INPUT", "UNVERIFIABLE"]
+    depends_on: list[str] = Field(default_factory=list)
+
+
+class FeasibilityPlanInput(BaseModel):
+    planning_date: date
+    deadline: date
+    tasks: list[FeasibilityTask] = Field(min_length=1)
+
+
 class Finding(BaseModel):
     code: str
     message: str

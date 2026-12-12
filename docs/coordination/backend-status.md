@@ -11,7 +11,7 @@ Status at stack/coordination reset: **the previous Node/Fastify experiment is no
 A prior Copilot report describes Node/Fastify + SQLite work on main in commits b1cb7a3, 0877100 and d083b76. Subsequent commits restored main to an earlier state. The inspected Working-branch tree does not contain that Node backend or API contract. Do not build on it as the production backend. Reuse domain ideas only after inspection and deliberate implementation in Python.
 
 ## Current phase
-PHASE 3 — Vachan and Amendment Intelligence vertical slices.
+PHASE 4 — Promise-to-Physical Feasibility scheduling.
 
 ## Required migration approach
 1. Inspect original index.html rules and README.
@@ -46,6 +46,11 @@ Completed in this phase:
   obligation of that type matches; ambiguous history remains `needs_review`.
 - Human-confirmed supersession marks the old obligation superseded, confirms its
   replacement and stores a fresh deterministic evaluation.
+- Added user-input feasibility plans with explicit planning date/deadline,
+  dependency DAG validation, backward latest-start scheduling, forward earliest
+  dates, slack, critical path and provenance-aware statuses.
+- Cycles, self-dependencies and missing prerequisite IDs are rejected; unknown
+  durations produce `unverifiable`, and `TYPICAL` durations are labelled `at_risk`.
 - OpenAPI contract updated to version 0.1.2 with additive legacy registration fields.
 - Direct PostgreSQL/SQLAlchemy via `SUPABASE_DB_URL` is recommended as the primary database access path.
   Storage should use the server-only Supabase SDK and private bucket.
@@ -65,6 +70,10 @@ Completed in this phase:
   `backend/app/repository.py`
 - Amendment timeline and resolution routes in `backend/app/main.py`
 - `backend/tests/test_api.py`
+- `backend/app/domain/feasibility.py`
+- Feasibility input/output models, repository methods, PUT/GET API and OpenAPI
+  update to 0.1.3.
+- `backend/tests/test_feasibility.py`
 
 ## Packages installed
 | Package | Version | Purpose | Licence |
@@ -83,20 +92,20 @@ Completed in this phase:
 ## Tests
 Executed on Python 3.12.9:
 - `backend/.venv/Scripts/python.exe -m pytest -q`
-- Result: 12 passed after Vachan and Amendment Intelligence flows.
+- Result: 18 passed after Vachan, Amendment Intelligence and feasibility flows.
 - `npx --yes @apidevtools/swagger-cli validate docs/contracts/openapi.yaml`
 - Result: valid OpenAPI 3.1 document.
 
 ## API/schema
 Backend owns docs/contracts/openapi.yaml.
-Contract version: 0.1.2.
+Contract version: 0.1.3.
 Current capability: health, canonical shipment CRUD/list/workspace,
 deterministic evaluation, document upload metadata, Vachan candidate creation
 from supported text uploads, exact source spans, and human confirm/reject.
 Amendment candidate timeline, ambiguity protection, explicit supersession
-resolution and reevaluation are also implemented. Feasibility scheduling,
-effective-dated Tithi replay, financial calculations and real graph traversal
-remain to be completed.
+resolution and reevaluation are also implemented. Feasibility scheduling
+supports explicit user planning inputs. Effective-dated Tithi replay, financial
+calculations and real graph traversal remain to be completed.
 
 ## Supabase decision still required
 Use Supabase PostgreSQL as managed database and private Supabase Storage for originals. Decide and document one primary DB access path: direct PostgreSQL/SQLAlchemy via SUPABASE_DB_URL or Supabase client API. Do not create two competing persistence stacks.
@@ -106,6 +115,7 @@ Documentation reset commit: `7a6f1af`.
 Implementation commit/push: `2f362c1`, `348b11a` pushed to `Working-branch`.
 Vachan slice commit/push: `eba2e1a`.
 Amendment slice commit/push: `7bc676f`.
+Feasibility slice commit/push: pending.
 
 ## Human actions
 Update HUMAN_ACTIONS.md when Supabase project creation, credentials, CLI login, migrations, hosting, AI provider key or sponsor access is needed.
@@ -117,15 +127,15 @@ Update HUMAN_ACTIONS.md when Supabase project creation, credentials, CLI login, 
 - Live PostgreSQL and private Supabase Storage cannot be claimed until the human project/CLI actions in `HUMAN_ACTIONS.md` are completed.
 
 ## Next action
-Next backend phase: implement backward feasibility scheduling, then effective-
-dated statutory replay. Supabase live persistence remains blocked until human
+Next backend phase: implement effective-dated statutory replay. Supabase live
+persistence remains blocked until human
 project credentials and review are available; retain the explicit demo adapter
 meanwhile.
 
-HANDOFF: READY
-Commit SHA: `7bc676f`
-Feature completed: source-grounded Vachan extraction/review and explicit Amendment Intelligence change resolution without timestamp-only precedence.
-Files changed: `backend/app/models.py`, `backend/app/main.py`, `backend/app/repository.py`, `backend/tests/test_api.py`, this status file.
-Tests: `backend/.venv/Scripts/python.exe -m pytest -q` — 12 passed.
-API contract version: 0.1.2 (no breaking contract changes).
-Next action required from other agent: frontend may integrate `GET /shipments/{id}/amendments` and `POST /shipments/{id}/amendments/{amendment_id}/resolve`; ambiguous candidate relationships intentionally require review.
+HANDOFF: READY after feasibility slice push
+Commit SHA: pending
+Feature completed: validated user-supplied task DAG and provenance-aware backward feasibility schedule.
+Files changed: `backend/app/domain/feasibility.py`, `backend/app/models.py`, `backend/app/repository.py`, `backend/app/main.py`, `backend/tests/test_feasibility.py`, `backend/tests/test_api.py`, `docs/contracts/openapi.yaml`, this status file.
+Tests: `backend/.venv/Scripts/python.exe -m pytest -q` — 18 passed.
+API contract version: 0.1.3 (additive PUT on existing feasibility path).
+Next action required from other agent: frontend may add user-input planning dates/tasks using `PUT /shipments/{shipment_id}/feasibility`; GET returns schedule and provenance or explicit UNVERIFIABLE state.

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExportSarthi API
-  version: 0.1.2
+  version: 0.1.3
   description: Initial shared contract for React/Vite frontend and FastAPI backend. Backend is authoritative for business decisions.
 servers:
   - url: http://localhost:8000/api/v1
@@ -248,6 +248,21 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/FeasibilityResult"}
+    put:
+      tags: [Feasibility]
+      operationId: setFeasibilityPlan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/FeasibilityPlanInput"}
+      responses:
+        "200":
+          description: Backward-scheduled physical feasibility
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/FeasibilityResult"}
+        "422": {$ref: "#/components/responses/ValidationError"}
   /shipments/{shipment_id}/evaluate:
     parameters:
       - $ref: "#/components/parameters/ShipmentId"
@@ -536,6 +551,27 @@ components:
           type: array
           items: {type: string}
         assumptions:
+          type: array
+          items: {type: string}
+    FeasibilityPlanInput:
+      type: object
+      required: [planning_date, deadline, tasks]
+      properties:
+        planning_date: {type: string, format: date}
+        deadline: {type: string, format: date}
+        tasks:
+          type: array
+          minItems: 1
+          items: {$ref: "#/components/schemas/FeasibilityTask"}
+    FeasibilityTask:
+      type: object
+      required: [id, name, provenance]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        duration_days: {type: integer, minimum: 0}
+        provenance: {type: string, enum: [VERIFIED, TYPICAL, USER_INPUT, UNVERIFIABLE]}
+        depends_on:
           type: array
           items: {type: string}
     Exposure:

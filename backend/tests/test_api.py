@@ -167,3 +167,26 @@ def test_ambiguous_amendment_cannot_auto_supersede():
         json={"decision": "confirm_supersession"},
     )
     assert response.status_code == 409
+
+
+def test_feasibility_endpoint_persists_user_provided_schedule():
+    created = client.post("/api/v1/shipments", json={
+        "buyer_name": "Schedule Buyer",
+        "product_description": "garments",
+        "destination_country": "UAE",
+    })
+    shipment_id = created.json()["id"]
+    plan = {
+        "planning_date": "2026-01-01",
+        "deadline": "2026-01-10",
+        "tasks": [
+            {"id": "production", "name": "Production", "duration_days": 4, "provenance": "USER_INPUT"},
+            {"id": "testing", "name": "Testing", "duration_days": 2, "provenance": "VERIFIED", "depends_on": ["production"]},
+        ],
+    }
+    saved = client.put(f"/api/v1/shipments/{shipment_id}/feasibility", json=plan)
+    assert saved.status_code == 200
+    assert saved.json()["status"] == "feasible"
+    assert saved.json()["critical_path"] == ["production", "testing"]
+    fetched = client.get(f"/api/v1/shipments/{shipment_id}/feasibility")
+    assert fetched.json() == saved.json()
