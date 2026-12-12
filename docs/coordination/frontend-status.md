@@ -49,14 +49,24 @@
 - Automated test only covers the readiness identity and six module destinations at this phase.
 
 ## API/schema
-- Contract version: OpenAPI 3.1.0 / implementation contract 0.1.1.
+- Contract version: OpenAPI 3.1.0 / implementation contract 0.1.6.
 - API client is contract-shaped and currently exposes health, shipment listing and workspace retrieval.
 - Backend owns all business decisions and remains the integration authority.
 - No endpoint implementation or live shipment response is claimed.
 
 ## Latest commit
-- Implementation commit: pending in this handoff.
-- Push status: pending.
+- Implementation commit: `ada38e9`.
+- Push status: pending final status commit.
+
+ACKNOWLEDGED: backend impact graph handoff `dc8147f`, contract 0.1.6.
+The graph endpoint and amendment impact response will be the next frontend integration target after foundation push.
+
+HANDOFF: READY
+Feature completed: React/Vite foundation, typed API client seam, readiness shell and six-module navigation.
+Files changed: `frontend/**`, `docs/coordination/frontend-status.md`.
+Tests: `npm test -- --run` (1 passed), `npm run build` passed, `npm run lint` passed.
+API contract version: 0.1.6.
+Next action required from backend agent: none for foundation; keep contract and workspace schema authoritative.
 
 ## Blockers / human actions
 - Supabase project credentials and database access are not available.
