@@ -1,9 +1,10 @@
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
+from urllib.parse import urlparse
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Query
+from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -12,7 +13,7 @@ from app.domain.legacy_gate import evaluate_legacy_gate
 from app.domain.feasibility import InvalidDependencyGraph, plan_feasibility
 from app.domain.impact_graph import ImpactGraphError, build_impact_graph, trace_impacts
 from app.domain.money import calculate_daily_penalty, parse_penalty_clause
-from app.domain.tithi import replay_rules, tithi_findings
+from app.domain.tithi import replay_rules, rule_status_for_shipment, tithi_findings
 from app.domain.vachan import propose_obligations
 from app.models import (
     Amendment,
@@ -24,23 +25,31 @@ from app.models import (
     FulfilmentReviewRequest,
     Finding,
     FeasibilityPlanInput,
+    IncentiveCalculationRequest,
+    IncentiveSchedule,
+    IncentiveScheduleReviewRequest,
+    NotificationImportRequest,
     Obligation,
     PenaltyExposureRequest,
+    RuleReviewRequest,
     Shipment,
     ShipmentCreate,
     ShipmentPatch,
     SourceReference,
     RuleReplayInput,
+    StatutoryRule,
 )
 from app.persistence import build_repository
 from app.storage import DocumentStorageError
 from app.domain.vachan import verify_quotation
+from app.modules.regulatory_finance.incentives import calculate_incentive
+from app.modules.regulatory_finance.penalties import calculate_penalty, combine_penalties
 
 
 settings = get_settings()
 repository = build_repository(settings)
 
-app = FastAPI(title="ExportSarthi API", version="0.1.9")
+app = FastAPI(title="ExportSarthi API", version="0.2.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[origin.strip() for origin in settings.cors_origins.split(",")],
@@ -128,7 +137,10 @@ def evaluate_with_exposures(
             basis="One or more task durations are missing or unverifiable",
         ))
 
-    rules = repository.list_statutory_rules()
+    rules = [
+        rule for rule in repository.list_statutory_rules()
+        if rule.review_status == "approved"
+    ]
     if evaluation_date is None:
         for rule in rules:
             findings["unverifiable_items"].append(Finding(
@@ -150,10 +162,16 @@ def evaluate_with_exposures(
     })
     totals: dict[str, Decimal] = {}
     unpriced = 0
+    unverified_incentives = 0
+    not_eligible_incentives = 0
     for exposure in exposures:
         if exposure.exposure_type not in {"confirmed_exposure", "verified_incentive"}:
             if exposure.exposure_type == "unpriced_risk":
                 unpriced += 1
+            elif exposure.exposure_type == "unverified_incentive":
+                unverified_incentives += 1
+            elif exposure.exposure_type == "not_eligible":
+                not_eligible_incentives += 1
             continue
         if exposure.amount is None:
             continue
@@ -175,6 +193,18 @@ def evaluate_with_exposures(
                 ),
             ],
         })
+    if unverified_incentives:
+        evaluation = evaluation.model_copy(update={
+            "warnings": [
+                *evaluation.warnings,
+                Finding(
+                    code="UNVERIFIED_INCENTIVE",
+                    message=f"{unverified_incentives} incentive item(s) lack an approved applicable schedule.",
+                    severity="warning",
+                    basis="An unverified or non-applicable incentive is not included in monetary totals",
+                ),
+            ],
+        })
     evaluation = evaluation.model_copy(update={
         "exposure_summary": {
             "totals_by_currency": {
@@ -186,6 +216,8 @@ def evaluate_with_exposures(
                 for currency, amount in totals.items()
             },
             "unpriced_risk_count": unpriced,
+            "unverified_incentive_count": unverified_incentives,
+            "not_eligible_incentive_count": not_eligible_incentives,
         },
     })
     verdict = (
@@ -220,6 +252,18 @@ def read_document_content(document_id: UUID) -> bytes | None:
         ) from exc
 
 
+def regulatory_source_url_is_official(source_url: str) -> bool:
+    parsed = urlparse(source_url)
+    if parsed.scheme != "https" or not parsed.hostname:
+        return False
+    allowed_hosts = {
+        host.casefold()
+        for source in repository.list_regulatory_sources()
+        for host in source.official_hosts
+    }
+    return parsed.hostname.casefold() in allowed_hosts
+
+
 @app.get("/api/v1/health")
 def health():
     try:
@@ -233,7 +277,7 @@ def health():
     return {
         "status": "degraded" if "unavailable" in {database, storage} else "ok",
         "service": "exportsarthi-fastapi",
-        "version": "0.1.9",
+        "version": "0.2.0",
         "database": database,
         "storage": storage,
     }
@@ -332,6 +376,322 @@ def set_feasibility(shipment_id: UUID, payload: FeasibilityPlanInput):
     return saved
 
 
+@app.get("/api/v1/regulatory/sources")
+def list_regulatory_sources():
+    return {"items": repository.list_regulatory_sources()}
+
+
+@app.get("/api/v1/regulatory/rules")
+def list_regulatory_rules():
+    return {"items": repository.list_statutory_rules()}
+
+
+@app.post("/api/v1/regulatory/notifications/import", status_code=201)
+def import_regulatory_notification(
+    payload: NotificationImportRequest,
+    response: Response,
+):
+    source_url = str(payload.source_url)
+    if not regulatory_source_url_is_official(source_url):
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": "unregistered_regulatory_source",
+                "message": "Notification sources must use HTTPS on a registered official authority host.",
+            },
+        )
+    existing = next(
+        (
+            rule
+            for rule in repository.list_statutory_rules()
+            if rule.notification_reference.casefold() == payload.notification_reference.casefold()
+            and str(rule.source_url) == source_url
+        ),
+        None,
+    )
+    if existing:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "error": "duplicate_notification",
+                "message": f"Notification already imported as rule {existing.id}.",
+            },
+        )
+    if repository.get_statutory_rule(payload.id):
+        raise HTTPException(
+            status_code=409,
+            detail={"error": "duplicate_rule_id", "message": "Rule IDs cannot be reused for a different notification."},
+        )
+
+    previous = None
+    version_number = 1
+    if payload.previous_version_id:
+        previous = repository.get_statutory_rule(payload.previous_version_id)
+        if previous is None:
+            raise HTTPException(status_code=404, detail={"error": "previous_rule_not_found"})
+        if previous.rule_family_id != payload.rule_family_id:
+            raise HTTPException(
+                status_code=422,
+                detail={"error": "rule_family_mismatch", "message": "Previous rule must belong to this version family."},
+            )
+        version_number = previous.version_number + 1
+    elif any(
+        rule.rule_family_id == payload.rule_family_id
+        for rule in repository.list_statutory_rules()
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail={"error": "previous_version_required", "message": "Existing rule families require an explicit previous version."},
+        )
+
+    if payload.supersedes_rule_id and repository.get_statutory_rule(payload.supersedes_rule_id) is None:
+        raise HTTPException(status_code=404, detail={"error": "superseded_rule_not_found"})
+
+    rule = StatutoryRule(
+        id=payload.id,
+        rule_family_id=payload.rule_family_id,
+        version_number=version_number,
+        previous_version_id=payload.previous_version_id,
+        supersedes_rule_id=payload.supersedes_rule_id,
+        rule_name=payload.rule_name,
+        jurisdiction=payload.jurisdiction,
+        hs_code_scope=payload.hs_code_scope,
+        destination_scope=payload.destination_scope,
+        publication_date=payload.publication_date,
+        effective_from=payload.effective_from,
+        effective_to=payload.effective_to,
+        source_url=payload.source_url,
+        notification_reference=payload.notification_reference,
+        verified_on=payload.verified_on,
+        requirement=payload.requirement,
+        conditions=payload.conditions,
+        source_excerpt=payload.source_excerpt,
+        evidence_required=payload.evidence_required,
+        source_status="unverified",
+        review_status="proposed",
+    )
+    saved = repository.add_statutory_rule(rule)
+    response.status_code = 201
+    return saved
+
+
+@app.get("/api/v1/regulatory/rules/{rule_id}/versions")
+def list_regulatory_rule_versions(rule_id: str):
+    rule = repository.get_statutory_rule(rule_id)
+    if rule is None:
+        raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Regulatory rule was not found"})
+    family_id = rule.rule_family_id or rule.id
+    versions = sorted(
+        (
+            item
+            for item in repository.list_statutory_rules()
+            if (item.rule_family_id or item.id) == family_id
+        ),
+        key=lambda item: item.version_number,
+    )
+    return {"rule_family_id": family_id, "items": versions}
+
+
+@app.post("/api/v1/regulatory/rules/{rule_id}/review")
+def review_regulatory_rule(rule_id: str, payload: RuleReviewRequest):
+    rule = repository.get_statutory_rule(rule_id)
+    if rule is None:
+        raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Regulatory rule was not found"})
+    if payload.decision == "approve" and not (
+        payload.source_verified or payload.source_status == "verified"
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail={"error": "source_verification_required", "message": "An official primary source must be verified before activation."},
+        )
+    source_status = payload.source_status or (
+        "verified" if payload.source_verified else rule.source_status
+    )
+    if payload.decision == "approve" and source_status != "verified":
+        raise HTTPException(
+            status_code=422,
+            detail={"error": "source_verification_required", "message": "Only verified rule sources can be activated."},
+        )
+    effective_from = payload.effective_from or rule.effective_from
+    effective_to = payload.effective_to if payload.effective_to is not None else rule.effective_to
+    if payload.decision == "approve" and effective_from is None:
+        raise HTTPException(
+            status_code=422,
+            detail={"error": "effective_date_required", "message": "Human review must provide the legally applicable effective-from date."},
+        )
+    updated = StatutoryRule.model_validate({
+        **rule.model_dump(mode="python"),
+        "effective_from": effective_from,
+        "effective_to": effective_to,
+        "conditions": payload.conditions if payload.conditions is not None else rule.conditions,
+        "source_status": source_status,
+        "review_status": {
+            "approve": "approved",
+            "reject": "rejected",
+            "needs_review": "needs_review",
+        }[payload.decision],
+        "reviewer_id": payload.reviewer_id.strip(),
+        "reviewer_note": payload.reviewer_note,
+    })
+    with repository.transaction():
+        saved = repository.add_statutory_rule(updated)
+        repository.record_audit_event(
+            None,
+            "statutory_rule_reviewed",
+            previous_value=rule.model_dump(mode="json"),
+            new_value=saved.model_dump(mode="json"),
+            actor=payload.reviewer_id.strip(),
+        )
+
+    affected = []
+    shipments = repository.list_shipments(limit=1001)
+    if saved.review_status == "approved" and saved.effective_from:
+        rule_versions = repository.list_statutory_rules()
+        for shipment in shipments:
+            status = rule_status_for_shipment(
+                saved,
+                shipment,
+                saved.effective_from,
+                rule_versions=rule_versions,
+            )
+            if status != "not_applicable":
+                affected.append({
+                    "shipment_id": str(shipment.id),
+                    "shipment_reference": shipment.shipment_reference,
+                    "status_at_effective_from": status,
+                })
+    return {
+        "rule": saved,
+        "affected_shipments": affected[:1000],
+        "truncated": len(shipments) > 1000,
+        "reevaluation_required": bool(affected),
+    }
+
+
+@app.get("/api/v1/regulatory/incentive-schedules")
+def list_incentive_schedules():
+    return {"items": repository.list_incentive_schedules()}
+
+
+@app.post("/api/v1/regulatory/incentive-schedules", status_code=201)
+def import_incentive_schedule(payload: IncentiveSchedule):
+    source_urls = [str(payload.source_url), *map(str, payload.supporting_source_urls)]
+    if any(not regulatory_source_url_is_official(source_url) for source_url in source_urls):
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": "unregistered_regulatory_source",
+                "message": "Schedule sources must use HTTPS on registered official authority hosts.",
+            },
+        )
+    duplicate = next(
+        (
+            schedule
+            for schedule in repository.list_incentive_schedules()
+            if schedule.id == payload.id
+            or (
+                schedule.notification_reference.casefold() == payload.notification_reference.casefold()
+                and schedule.scheme == payload.scheme
+                and schedule.hs_code_scope == payload.hs_code_scope
+            )
+        ),
+        None,
+    )
+    if duplicate:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "error": "duplicate_schedule_import",
+                "message": f"Schedule is already registered as {duplicate.id}.",
+            },
+        )
+    proposed = payload.model_copy(update={
+        "source_status": "unverified",
+        "review_status": "proposed",
+        "reviewer_id": None,
+        "reviewer_note": None,
+    })
+    return repository.add_incentive_schedule(proposed)
+
+
+@app.post("/api/v1/regulatory/incentive-schedules/{schedule_id}/review")
+def review_incentive_schedule(schedule_id: str, payload: IncentiveScheduleReviewRequest):
+    schedule = next(
+        (item for item in repository.list_incentive_schedules() if item.id == schedule_id),
+        None,
+    )
+    if schedule is None:
+        raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Incentive schedule was not found"})
+    if payload.decision == "approve" and not (
+        payload.source_verified or payload.source_status == "verified"
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail={"error": "source_verification_required", "message": "A verified primary schedule must be reviewed before activation."},
+        )
+    source_status = payload.source_status or (
+        "verified" if payload.source_verified else schedule.source_status
+    )
+    if payload.decision == "approve" and source_status != "verified":
+        raise HTTPException(
+            status_code=422,
+            detail={"error": "source_verification_required", "message": "Only verified schedule sources can be activated."},
+        )
+    updated = IncentiveSchedule.model_validate({
+        **schedule.model_dump(mode="python"),
+        "source_status": source_status,
+        "review_status": {
+            "approve": "approved",
+            "reject": "rejected",
+            "needs_review": "needs_review",
+        }[payload.decision],
+        "reviewer_id": payload.reviewer_id.strip(),
+        "reviewer_note": payload.reviewer_note,
+    })
+    return repository.update_incentive_schedule(updated)
+
+
+@app.post("/api/v1/shipments/{shipment_id}/exposures/incentives", status_code=201)
+def calculate_shipment_incentive(
+    shipment_id: UUID,
+    payload: IncentiveCalculationRequest,
+):
+    shipment = repository.get_shipment(shipment_id)
+    if not shipment:
+        raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Shipment was not found"})
+    result = calculate_incentive(
+        repository.list_incentive_schedules(),
+        shipment,
+        scheme=payload.scheme,
+        event_date=payload.event_date,
+        export_type=payload.export_type,
+        fob_value_inr=payload.fob_value_inr,
+        quantity_kg=payload.quantity_kg,
+        other_schemes=payload.other_schemes,
+    )
+    exposure = FinancialExposure(
+        shipment_id=shipment.id,
+        exposure_type=result["status"],
+        currency=result.get("currency"),
+        amount=result.get("amount"),
+        formula=result.get("formula") or f"{result['status'].upper()}: {result.get('reason', 'Schedule unavailable')}",
+        source_url=result.get("source_url"),
+        notification_reference=result.get("notification_reference"),
+        schedule_id=result.get("schedule_id"),
+        source_verified_on=result.get("source_verified_on"),
+        status_reason=result.get("reason"),
+        verification_status="verified" if result["status"] == "verified_incentive" else result["status"],
+        calculation_provenance=(
+            f"USER_INPUT: event_date={payload.event_date}; export_type={payload.export_type}; "
+            f"FOB_INR={payload.fob_value_inr}; quantity_kg={payload.quantity_kg}"
+        ),
+    )
+    with repository.transaction():
+        saved = repository.add_exposure(shipment_id, exposure)
+        repository.add_evaluation(shipment_id, evaluate_with_exposures(shipment))
+    return saved
+
+
 @app.post("/api/v1/shipments/{shipment_id}/tithi/replay")
 def replay_tithi(shipment_id: UUID, payload: RuleReplayInput):
     shipment = repository.get_shipment(shipment_id)
@@ -382,6 +742,108 @@ def create_penalty_exposure(shipment_id: UUID, payload: PenaltyExposureRequest):
         raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Obligation was not found"})
     if obligation.confirmation_status != "confirmed":
         raise HTTPException(status_code=409, detail={"error": "obligation_not_confirmed", "message": "Only human-confirmed buyer clauses can be priced"})
+
+    if payload.terms is not None or payload.additional_clauses:
+        if payload.terms is None:
+            raise HTTPException(
+                status_code=422,
+                detail={"error": "primary_penalty_terms_required", "message": "The primary confirmed clause requires reviewed terms."},
+            )
+        clauses = [(obligation, payload.terms, payload.delay_days)]
+        for additional in payload.additional_clauses:
+            additional_obligation = next(
+                (
+                    item
+                    for item in repository.list_obligations(shipment_id)
+                    if item.id == additional.obligation_id
+                ),
+                None,
+            )
+            if additional_obligation is None:
+                raise HTTPException(status_code=404, detail={"error": "additional_obligation_not_found"})
+            if additional_obligation.confirmation_status != "confirmed":
+                raise HTTPException(
+                    status_code=409,
+                    detail={"error": "obligation_not_confirmed", "message": "Every priced clause must be human-confirmed."},
+                )
+            clauses.append((additional_obligation, additional.terms, additional.delay_days))
+
+        source_references = []
+        calculated_amounts = []
+        formula_parts = []
+        currencies = set()
+        for clause_obligation, terms, delay_days in clauses:
+            content = read_document_content(UUID(clause_obligation.source.document_id))
+            if content is None:
+                raise HTTPException(status_code=422, detail={"error": "source_unavailable", "message": "Original clause source is unavailable"})
+            try:
+                original_text = content.decode("utf-8-sig")
+            except UnicodeDecodeError as exc:
+                raise HTTPException(status_code=422, detail={"error": "source_unreadable", "message": "Original clause source is not UTF-8 text"}) from exc
+            if not verify_quotation(original_text, clause_obligation.source.quoted_text):
+                raise HTTPException(status_code=422, detail={"error": "source_quote_mismatch", "message": "Stored penalty clause does not match the original source"})
+            try:
+                amount_text, formula = calculate_penalty(
+                    terms,
+                    contract_value=shipment.contract_value,
+                    shipment_value=shipment.contract_value,
+                    shipment_currency=shipment.currency,
+                    delay_days=delay_days,
+                )
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=422,
+                    detail={"error": "incomplete_penalty_inputs", "message": str(exc)},
+                ) from exc
+            calculated_amounts.append(Decimal(amount_text))
+            formula_parts.append(formula)
+            source_references.append(clause_obligation.source)
+            currencies.add(terms.currency)
+
+        if len(currencies) != 1:
+            raise HTTPException(
+                status_code=422,
+                detail={"error": "mixed_penalty_currencies", "message": "Clauses in one exposure must use the same currency."},
+            )
+        if len(clauses) > 1 and payload.interaction == "single":
+            raise HTTPException(
+                status_code=422,
+                detail={"error": "penalty_interaction_required", "message": "Multiple clauses require an explicit additive, maximum, or unresolved interaction."},
+            )
+        try:
+            combined = combine_penalties(calculated_amounts, payload.interaction)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail={"error": "invalid_penalty_interaction", "message": str(exc)},
+            ) from exc
+        amount = (
+            format(combined, "f")
+            if combined is not None
+            else None
+        )
+        exposure = FinancialExposure(
+            shipment_id=shipment_id,
+            obligation_id=obligation.id,
+            exposure_type="confirmed_exposure" if amount is not None else "unpriced_risk",
+            currency=next(iter(currencies)),
+            amount=amount,
+            formula=(
+                f"{payload.interaction}: " + " ; ".join(formula_parts)
+                if amount is not None
+                else "UNPRICED_RISK: clause interaction requires human confirmation"
+            ),
+            source=source_references[0],
+            supporting_sources=source_references,
+            verification_status="reviewed_terms" if amount is not None else "needs_review",
+            calculation_provenance=(
+                "HUMAN_REVIEW: " + ", ".join(sorted({terms.reviewer_id for _, terms, _ in clauses}))
+            ),
+        )
+        with repository.transaction():
+            saved = repository.add_exposure(shipment_id, exposure)
+            repository.add_evaluation(shipment_id, evaluate_with_exposures(shipment))
+        return saved
 
     content = read_document_content(UUID(obligation.source.document_id))
     if content is None:
@@ -549,6 +1011,7 @@ def create_amendment_candidate(shipment_id: UUID, document: Document, original_t
         re.IGNORECASE,
     ):
         return None
+
 
     active = [
         item for item in repository.list_obligations(shipment_id)

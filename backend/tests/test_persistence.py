@@ -4,7 +4,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, select, text
 from sqlalchemy.exc import IntegrityError
 
 from app.config import Settings
@@ -14,6 +14,7 @@ from app.models import (
     Evaluation,
     ExtractedFact,
     FinancialExposure,
+    IncentiveSchedule,
     Obligation,
     Shipment,
     SourceReference,
@@ -22,11 +23,18 @@ from app.models import (
 from app.persistence import (
     PersistenceConfigurationError,
     PostgresRepository,
+    audit_events,
     build_repository,
     metadata,
+    regulatory_sources as regulatory_sources_table,
 )
 from app.repository import InMemoryRepository
 from app.storage import DocumentStorageError, SupabaseDocumentStorage
+from app.modules.regulatory_finance.catalog import (
+    INITIAL_RODTEP_CONTINUATION_RULE,
+    INITIAL_RODTEP_SCHEDULE,
+    REGULATORY_SOURCES,
+)
 
 
 class MemoryObjectStorage:
@@ -420,3 +428,63 @@ def test_api_multi_record_update_rolls_back_if_evaluation_write_fails(tmp_path, 
         event.event_type != "shipment_updated"
         for event in repository.list_audit_events(shipment.id)
     )
+
+
+def test_persistent_regulatory_catalogue_and_review_events_survive_restart(tmp_path):
+    repository, engine, _ = repository_for_test(tmp_path)
+    rule = INITIAL_RODTEP_CONTINUATION_RULE.model_copy(deep=True)
+    schedule = INITIAL_RODTEP_SCHEDULE.model_copy(deep=True)
+    source = REGULATORY_SOURCES[0]
+
+    repository.add_statutory_rule(rule)
+    repository.add_incentive_schedule(schedule)
+    with engine.begin() as connection:
+        connection.execute(
+            regulatory_sources_table.insert().values(
+                id=source.id,
+                source_json=source.model_dump(mode="json"),
+            )
+        )
+
+    approved_schedule = IncentiveSchedule.model_validate({
+        **schedule.model_dump(mode="python"),
+        "source_status": "verified",
+        "review_status": "approved",
+        "reviewer_id": "reviewer-1",
+        "reviewer_note": "Primary source checked.",
+    })
+    repository.update_incentive_schedule(approved_schedule)
+
+    restarted = PostgresRepository(
+        "postgresql+psycopg://test:test@localhost/exportsarthi",
+        MemoryObjectStorage(),
+        engine=engine,
+    )
+    restored_rule = restarted.get_statutory_rule(rule.id)
+    restored_schedule = next(
+        item for item in restarted.list_incentive_schedules() if item.id == schedule.id
+    )
+    restored_sources = restarted.list_regulatory_sources()
+
+    assert restored_rule is not None
+    assert restored_rule.review_status == "proposed"
+    assert restored_rule.publication_date == rule.publication_date
+    assert restored_schedule.review_status == "approved"
+    assert restored_schedule.reviewer_id == "reviewer-1"
+    assert restored_sources[0].id == source.id
+    with engine.connect() as connection:
+        events = connection.execute(
+            select(audit_events.c.event_type).where(
+                audit_events.c.event_type.in_([
+                    "statutory_rule_updated",
+                    "incentive_schedule_imported",
+                    "incentive_schedule_reviewed",
+                ])
+            )
+        ).scalars().all()
+    assert set(events) == {
+        "statutory_rule_updated",
+        "incentive_schedule_imported",
+        "incentive_schedule_reviewed",
+    }
+    engine.dispose()

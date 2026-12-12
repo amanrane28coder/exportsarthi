@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: ExportSarthi API
-  version: 0.1.9
-  description: Initial shared contract for React/Vite frontend and FastAPI backend. Backend is authoritative for business decisions.
+  version: 0.2.0
+  description: Shared contract for React/Vite frontend and FastAPI backend. Backend is authoritative for business decisions.
 servers:
   - url: http://localhost:8000/api/v1
     description: Local FastAPI development
@@ -15,6 +15,7 @@ tags:
   - name: Feasibility
   - name: Tithi
   - name: Exposure
+  - name: Regulatory Intelligence
   - name: Impact Graph
   - name: Audit
 paths:
@@ -366,6 +367,173 @@ paths:
               schema: {$ref: "#/components/schemas/Exposure"}
         "409": {description: Obligation is not confirmed or clause is ambiguous}
         "422": {$ref: "#/components/responses/ValidationError"}
+  /shipments/{shipment_id}/exposures/incentives:
+    parameters:
+      - $ref: "#/components/parameters/ShipmentId"
+    post:
+      tags: [Exposure]
+      operationId: calculateIncentiveExposure
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/IncentiveCalculationRequest"}
+      responses:
+        "201":
+          description: Verified incentive amount or explicitly unverified/not-eligible result
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Exposure"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/ValidationError"}
+  /regulatory/sources:
+    get:
+      tags: [Regulatory Intelligence]
+      operationId: listRegulatorySources
+      responses:
+        "200":
+          description: Allowlisted primary regulatory sources
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: "#/components/schemas/RegulatorySource"}
+  /regulatory/rules:
+    get:
+      tags: [Regulatory Intelligence, Tithi]
+      operationId: listRegulatoryRules
+      responses:
+        "200":
+          description: Versioned statutory rules, including proposals awaiting human review
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: "#/components/schemas/StatutoryRule"}
+  /regulatory/notifications/import:
+    post:
+      tags: [Regulatory Intelligence, Tithi]
+      operationId: importRegulatoryNotification
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/NotificationImportRequest"}
+      responses:
+        "201":
+          description: Notification registered as a proposed, inactive rule
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/StatutoryRule"}
+        "409": {description: Duplicate notification or missing previous version reference}
+        "422": {$ref: "#/components/responses/ValidationError"}
+  /regulatory/rules/{rule_id}/versions:
+    parameters:
+      - name: rule_id
+        in: path
+        required: true
+        schema: {type: string}
+    get:
+      tags: [Regulatory Intelligence, Tithi]
+      operationId: listRegulatoryRuleVersions
+      responses:
+        "200":
+          description: Full rule family version history
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rule_family_id, items]
+                properties:
+                  rule_family_id: {type: string}
+                  items:
+                    type: array
+                    items: {$ref: "#/components/schemas/StatutoryRule"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /regulatory/rules/{rule_id}/review:
+    parameters:
+      - name: rule_id
+        in: path
+        required: true
+        schema: {type: string}
+    post:
+      tags: [Regulatory Intelligence, Tithi]
+      operationId: reviewRegulatoryRule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/RuleReviewRequest"}
+      responses:
+        "200":
+          description: Reviewed rule and affected shipment identifiers
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/RuleReviewResponse"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/ValidationError"}
+  /regulatory/incentive-schedules:
+    get:
+      tags: [Regulatory Intelligence, Exposure]
+      operationId: listIncentiveSchedules
+      responses:
+        "200":
+          description: Versioned incentive schedules and their source/review statuses
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: "#/components/schemas/IncentiveSchedule"}
+    post:
+      tags: [Regulatory Intelligence, Exposure]
+      operationId: importIncentiveSchedule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/IncentiveSchedule"}
+      responses:
+        "201":
+          description: Schedule registered as proposed and inactive
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/IncentiveSchedule"}
+        "409": {description: Duplicate schedule}
+        "422": {$ref: "#/components/responses/ValidationError"}
+  /regulatory/incentive-schedules/{schedule_id}/review:
+    parameters:
+      - name: schedule_id
+        in: path
+        required: true
+        schema: {type: string}
+    post:
+      tags: [Regulatory Intelligence, Exposure]
+      operationId: reviewIncentiveSchedule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/IncentiveScheduleReviewRequest"}
+      responses:
+        "200":
+          description: Human-reviewed incentive schedule
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/IncentiveSchedule"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/ValidationError"}
   /shipments/{shipment_id}/impact-graph:
     parameters:
       - $ref: "#/components/parameters/ShipmentId"
@@ -652,23 +820,89 @@ components:
           items: {type: string}
     Exposure:
       type: object
-      required: [id, exposure_type, currency, verification_status]
+      required: [id, shipment_id, exposure_type, formula, verification_status]
       properties:
         id: {type: string}
+        shipment_id: {type: string}
         obligation_id: {type: string}
-        exposure_type: {type: string, enum: [confirmed_exposure, unpriced_risk, unverified_incentive, verified_incentive]}
-        currency: {type: string, nullable: true}
-        amount: {type: string, nullable: true, description: Decimal amount encoded as a string}
+        exposure_type: {type: string, enum: [confirmed_exposure, unpriced_risk, unverified_incentive, verified_incentive, not_eligible]}
+        currency: {type: [string, "null"]}
+        amount: {type: [string, "null"], description: Decimal amount encoded as a string}
         formula: {type: string}
-        source: {$ref: "#/components/schemas/SourceReference"}
+        source:
+          oneOf:
+            - {$ref: "#/components/schemas/SourceReference"}
+            - type: "null"
+        supporting_sources:
+          type: array
+          items: {$ref: "#/components/schemas/SourceReference"}
+        source_url: {type: [string, "null"], format: uri}
+        notification_reference: {type: [string, "null"]}
+        schedule_id: {type: [string, "null"]}
+        source_verified_on: {type: [string, "null"], format: date}
+        status_reason: {type: [string, "null"]}
         verification_status: {type: string}
-        calculation_provenance: {type: string}
+        calculation_provenance: {type: [string, "null"]}
     PenaltyExposureRequest:
       type: object
       required: [obligation_id]
       properties:
         obligation_id: {type: string, format: uuid}
-        delay_days: {type: integer, minimum: 0, description: User-provided delay duration}
+        delay_days: {type: [integer, "null"], minimum: 0, description: User-provided delay duration}
+        terms:
+          oneOf:
+            - {$ref: "#/components/schemas/PenaltyTerms"}
+            - type: "null"
+        interaction: {type: string, enum: [single, additive, maximum, unresolved], default: single}
+        additional_clauses:
+          type: array
+          items: {$ref: "#/components/schemas/PenaltyClauseInput"}
+    PenaltyClauseInput:
+      type: object
+      required: [obligation_id, terms]
+      properties:
+        obligation_id: {type: string, format: uuid}
+        terms: {$ref: "#/components/schemas/PenaltyTerms"}
+        delay_days: {type: [integer, "null"], minimum: 0}
+    PenaltyTerms:
+      type: object
+      additionalProperties: false
+      required: [penalty_type, currency, reviewer_id]
+      properties:
+        penalty_type: {type: string, enum: [daily_percentage, fixed, tiered_daily_percentage, quantity_shortfall, documentary]}
+        currency: {type: string, minLength: 3, maxLength: 3}
+        base: {type: [string, "null"], enum: [contract_value, shipment_value]}
+        rate_percent_per_day: {type: [string, "null"], description: Decimal percentage encoded as a string}
+        fixed_amount: {type: [string, "null"], description: Decimal amount encoded as a string}
+        amount_per_unit: {type: [string, "null"], description: Decimal amount encoded as a string}
+        shortfall_quantity: {type: [string, "null"], description: Decimal quantity encoded as a string}
+        grace_period_days: {type: integer, minimum: 0, default: 0}
+        cap_amount: {type: [string, "null"], description: Decimal amount encoded as a string}
+        tiers:
+          type: array
+          items: {$ref: "#/components/schemas/PenaltyTier"}
+        reviewer_id: {type: string, minLength: 1}
+        reviewer_note: {type: string}
+    PenaltyTier:
+      type: object
+      required: [from_delay_day, rate_percent_per_day]
+      properties:
+        from_delay_day: {type: integer, minimum: 1}
+        through_delay_day: {type: [integer, "null"], minimum: 1}
+        rate_percent_per_day: {type: string, description: Decimal percentage encoded as a string}
+    IncentiveCalculationRequest:
+      type: object
+      additionalProperties: false
+      required: [scheme, event_date, export_type, fob_value_inr, quantity_kg]
+      properties:
+        scheme: {type: string, enum: [RoDTEP, Duty Drawback, RoSCTL, Advance Authorisation, FTA]}
+        event_date: {type: string, format: date}
+        export_type: {type: string, enum: [DTA, AA, SEZ, EOU]}
+        fob_value_inr: {type: string, description: Positive decimal FOB amount in INR}
+        quantity_kg: {type: string, description: Positive decimal net quantity in kilograms}
+        other_schemes:
+          type: array
+          items: {type: string}
     Evaluation:
       type: object
       required: [id, shipment_id, evaluated_at, verdict, blockers, warnings, unverifiable_items]
@@ -702,14 +936,51 @@ components:
         event_type: {type: string}
         changes:
           type: array
-          items: {type: object}
+          items: {$ref: "#/components/schemas/RuleReplayChange"}
         evaluation_before: {$ref: "#/components/schemas/Evaluation"}
         evaluation_after: {$ref: "#/components/schemas/Evaluation"}
+    RuleReplayChange:
+      type: object
+      required: [rule_id, change, status_before, status_after, rule, explanation]
+      properties:
+        rule_id: {type: string}
+        change: {type: string, enum: [newly_applicable, expired, applicability_changed]}
+        status_before: {type: string}
+        status_after: {type: string}
+        rule: {$ref: "#/components/schemas/StatutoryRule"}
+        explanation:
+          type: object
+          required: [notification_reference, source_url, conditions, changed_conditions]
+          properties:
+            notification_reference: {type: string}
+            source_url: {type: string, format: uri}
+            publication_date: {type: [string, "null"], format: date}
+            effective_from: {type: [string, "null"], format: date}
+            effective_to: {type: [string, "null"], format: date}
+            review_status: {type: string}
+            conditions:
+              type: array
+              items: {type: string}
+            previous_version_id: {type: [string, "null"]}
+            supersedes_rule_id: {type: [string, "null"]}
+            changed_conditions:
+              type: array
+              items:
+                type: object
+                required: [field, before, after]
+                properties:
+                  field: {type: string}
+                  before: {}
+                  after: {}
     StatutoryRule:
       type: object
-      required: [id, rule_name, jurisdiction, effective_from, source_url, notification_reference, verified_on, requirement, source_status]
+      required: [id, rule_family_id, version_number, rule_name, jurisdiction, publication_date, effective_from, effective_to, source_url, notification_reference, verified_on, requirement, source_status, review_status]
       properties:
         id: {type: string}
+        rule_family_id: {type: string}
+        version_number: {type: integer, minimum: 1}
+        previous_version_id: {type: [string, "null"]}
+        supersedes_rule_id: {type: [string, "null"]}
         rule_name: {type: string}
         jurisdiction: {type: string}
         hs_code_scope:
@@ -718,17 +989,152 @@ components:
         destination_scope:
           type: array
           items: {type: string}
-        effective_from: {type: string, format: date}
-        effective_to: {type: string, format: date}
+        publication_date: {type: [string, "null"], format: date}
+        effective_from: {type: [string, "null"], format: date}
+        effective_to: {type: [string, "null"], format: date}
         source_url: {type: string, format: uri}
         notification_reference: {type: string}
         verified_on: {type: string, format: date}
         requirement: {type: string}
+        conditions:
+          type: array
+          items: {type: string}
+        source_excerpt: {type: [string, "null"]}
         evidence_required:
           type: array
           items: {type: string}
         severity: {type: string, enum: [block, warning, info]}
-        source_status: {type: string, enum: [verified, disputed, stale]}
+        source_status: {type: string, enum: [unverified, verified, disputed, stale]}
+        review_status: {type: string, enum: [proposed, approved, rejected, needs_review]}
+        reviewer_id: {type: [string, "null"]}
+        reviewer_note: {type: [string, "null"]}
+    NotificationImportRequest:
+      type: object
+      additionalProperties: false
+      required: [id, rule_family_id, rule_name, jurisdiction, publication_date, source_url, notification_reference, verified_on, requirement, source_excerpt]
+      properties:
+        id: {type: string, minLength: 1, maxLength: 120}
+        rule_family_id: {type: string, minLength: 1, maxLength: 120}
+        rule_name: {type: string, minLength: 1}
+        jurisdiction: {type: string, minLength: 1}
+        hs_code_scope:
+          type: array
+          items: {type: string}
+        destination_scope:
+          type: array
+          items: {type: string}
+        publication_date: {type: string, format: date}
+        effective_from: {type: [string, "null"], format: date}
+        effective_to: {type: [string, "null"], format: date}
+        source_url: {type: string, format: uri}
+        notification_reference: {type: string, minLength: 1}
+        verified_on: {type: string, format: date}
+        requirement: {type: string, minLength: 1}
+        conditions:
+          type: array
+          items: {type: string}
+        evidence_required:
+          type: array
+          items: {type: string}
+        previous_version_id: {type: [string, "null"]}
+        supersedes_rule_id: {type: [string, "null"]}
+        source_excerpt: {type: string, minLength: 1}
+    RuleReviewRequest:
+      type: object
+      additionalProperties: false
+      required: [decision, reviewer_id]
+      properties:
+        decision: {type: string, enum: [approve, reject, needs_review]}
+        reviewer_id: {type: string, minLength: 1}
+        reviewer_note: {type: [string, "null"]}
+        source_verified: {type: boolean, default: false}
+        source_status: {type: [string, "null"], enum: [verified, disputed, stale]}
+        effective_from: {type: [string, "null"], format: date}
+        effective_to: {type: [string, "null"], format: date}
+        conditions:
+          type: [array, "null"]
+          items: {type: string}
+    RuleReviewResponse:
+      type: object
+      required: [rule, affected_shipments, truncated, reevaluation_required]
+      properties:
+        rule: {$ref: "#/components/schemas/StatutoryRule"}
+        affected_shipments:
+          type: array
+          items:
+            type: object
+            required: [shipment_id, status_at_effective_from]
+            properties:
+              shipment_id: {type: string}
+              shipment_reference: {type: [string, "null"]}
+              status_at_effective_from: {type: string}
+        truncated: {type: boolean}
+        reevaluation_required: {type: boolean}
+    RegulatorySource:
+      type: object
+      required: [id, authority, base_url, official_hosts, source_types]
+      properties:
+        id: {type: string}
+        authority: {type: string}
+        base_url: {type: string, format: uri}
+        official_hosts:
+          type: array
+          items: {type: string}
+        source_types:
+          type: array
+          items: {type: string}
+    IncentiveSchedule:
+      type: object
+      required: [id, scheme, eligible_export_types, effective_from, publication_date, notification_reference, source_url, source_excerpt, unit, currency, verified_on, source_status, review_status]
+      properties:
+        id: {type: string}
+        scheme: {type: string, enum: [RoDTEP, Duty Drawback, RoSCTL, Advance Authorisation, FTA]}
+        hs_code_scope:
+          type: array
+          items: {type: string}
+        destination_scope:
+          type: array
+          items: {type: string}
+        eligible_export_types:
+          type: array
+          items: {type: string, enum: [DTA, AA, SEZ, EOU]}
+        effective_from: {type: string, format: date}
+        effective_to: {type: [string, "null"], format: date}
+        publication_date: {type: string, format: date}
+        notification_reference: {type: string}
+        source_url: {type: string, format: uri}
+        supporting_source_urls:
+          type: array
+          items: {type: string, format: uri}
+        source_excerpt: {type: string, minLength: 1}
+        unit: {type: string}
+        currency: {type: string, default: INR}
+        rate_percent: {type: [string, "null"], description: Decimal percentage encoded as a string}
+        cap_per_unit: {type: [string, "null"], description: Decimal cap encoded as a string}
+        exclusions:
+          type: array
+          items: {type: string}
+        excluded_schemes:
+          type: array
+          items: {type: string}
+        stackable_with:
+          type: array
+          items: {type: string}
+        verified_on: {type: string, format: date}
+        source_status: {type: string, enum: [unverified, verified, disputed, stale]}
+        review_status: {type: string, enum: [proposed, approved, rejected, needs_review]}
+        reviewer_id: {type: [string, "null"]}
+        reviewer_note: {type: [string, "null"]}
+    IncentiveScheduleReviewRequest:
+      type: object
+      additionalProperties: false
+      required: [decision, reviewer_id]
+      properties:
+        decision: {type: string, enum: [approve, reject, needs_review]}
+        reviewer_id: {type: string, minLength: 1}
+        reviewer_note: {type: [string, "null"]}
+        source_verified: {type: boolean, default: false}
+        source_status: {type: [string, "null"], enum: [verified, disputed, stale]}
     ImpactGraph:
       type: object
       required: [nodes, edges]

@@ -54,7 +54,7 @@ describe('ExportSarthi workspace', () => {
         ? {
             status: 'degraded',
             service: 'exportsarthi',
-            version: '0.1.9',
+            version: '0.2.0',
             database: 'connected',
             storage: 'not_configured',
           }
