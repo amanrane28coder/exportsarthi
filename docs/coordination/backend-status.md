@@ -128,7 +128,7 @@ Implementation commit/push: `2f362c1`, `348b11a` pushed to `Working-branch`.
 Vachan slice commit/push: `eba2e1a`.
 Amendment slice commit/push: `7bc676f`.
 Feasibility slice commit/push: `8119a87`.
-Tithi slice commit/push: pending.
+Tithi slice commit/push: `533ae2c`.
 
 ## Human actions
 Update HUMAN_ACTIONS.md when Supabase project creation, credentials, CLI login, migrations, hosting, AI provider key or sponsor access is needed.
@@ -145,8 +145,8 @@ evidence-backed clause linkage, then build real graph nodes from canonical
 records. Supabase live persistence remains blocked until human project
 credentials and review are available; retain the explicit demo adapter meanwhile.
 
-HANDOFF: READY after Tithi slice push
-Commit SHA: pending
+HANDOFF: READY
+Commit SHA: `533ae2c`
 Feature completed: effective-dated, scope-aware Tithi replay with evidence abstention and source citations.
 Files changed: `backend/app/domain/tithi.py`, `backend/app/models.py`, `backend/app/repository.py`, `backend/app/main.py`, `backend/tests/test_tithi.py`, `backend/tests/test_api.py`, OpenAPI 0.1.4, Supabase rule table migration, this status file.
 Tests: `backend/.venv/Scripts/python.exe -m pytest -q` — 23 passed; contract validation passed.
