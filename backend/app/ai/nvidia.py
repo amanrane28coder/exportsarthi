@@ -16,7 +16,7 @@ from app.ai.base import (
 )
 
 
-DEFAULT_NVIDIA_MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b"
+DEFAULT_NVIDIA_MODEL = "meta/llama-3.3-70b-instruct"
 DEFAULT_NVIDIA_BASE_URL = "https://integrate.api.nvidia.com/v1"
 DEFAULT_NVIDIA_PARSE_URL = (
     "https://ai.api.nvidia.com/v1/retrieval/nvidia/nemotron-3.5-parse/parse"
