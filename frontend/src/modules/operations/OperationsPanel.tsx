@@ -144,7 +144,7 @@ export default function OperationsPanel({ shipmentId }: { shipmentId: string }) 
   useEffect(()=>{ let live=true
     call(`/shipments/${shipmentId}/operations/events`).then(r=>{ if(live) setEvents(r.items) }).catch(()=>{})
     call(`/shipments/${shipmentId}/operations/graph`).then(r=>{ if(live) setGraph(r) }).catch(()=>{})
-    call(`/shipments/${shipmentId}/feasibility`).then(r=>{ if(live && Array.isArray(r.milestones)) { setMilestones(r.milestones); setCriticalPath(r.critical_path ?? []) } }).catch(()=>{})
+    call(`/shipments/${shipmentId}/feasibility`).then(r=>{ if(live && Array.isArray(r.milestones)) { setMilestones(r.milestones); setCriticalPath(r.critical_path ?? []); const finishes=r.milestones.map((m:any)=>m.latest_finish).filter(Boolean).sort(); if(finishes.length) setPlan(prev=>prev.deadline?prev:{...prev,deadline:finishes[finishes.length-1]}) } }).catch(()=>{})
     return ()=>{ live=false } },[shipmentId])
   const calculate = () => run(async () => {
     const r = await call(`/shipments/${shipmentId}/operations/feasibility/calculate`, { method: 'POST', body: JSON.stringify({ planning_date: plan.planning_date, deadline: plan.deadline }) })
