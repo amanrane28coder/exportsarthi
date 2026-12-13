@@ -16,7 +16,7 @@ from app.ai.base import (
 )
 
 
-DEFAULT_NVIDIA_MODEL = "openai/gpt-oss-20b"
+DEFAULT_NVIDIA_MODEL = "meta/llama-3.1-8b-instruct"
 DEFAULT_NVIDIA_BASE_URL = "https://integrate.api.nvidia.com/v1"
 DEFAULT_NVIDIA_PARSE_URL = (
     "https://ai.api.nvidia.com/v1/retrieval/nvidia/nemotron-3.5-parse/parse"
