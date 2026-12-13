@@ -1521,6 +1521,7 @@ function ShipmentWorkspace({
                   exposures={activeWorkspaceData.exposures}
                   obligations={activeWorkspaceData.obligations}
                   shipmentCurrency={activeWorkspaceData.shipment.currency}
+                  shipmentHsCode={activeWorkspaceData.shipment.hs_code}
                   mode={activeSection === 'tithi' || activeSection === 'exposure' ? activeSection : 'all'}
                 />
               )

@@ -18,6 +18,7 @@ type Props = {
   obligations: Obligation[]
   exposures: Exposure[]
   shipmentCurrency?: string
+  shipmentHsCode?: string | null
   mode?: 'all' | 'tithi' | 'exposure'
 }
 
@@ -95,6 +96,7 @@ export default function RegulatoryFinancePanel({
   obligations,
   exposures,
   shipmentCurrency,
+  shipmentHsCode,
   mode = 'all',
 }: Props) {
   const queryClient = useQueryClient()
@@ -406,7 +408,16 @@ export default function RegulatoryFinancePanel({
         <h2>Check a source-backed schedule</h2>
         {schedules.isPending && <p role="status">Loading incentive schedules…</p>}
         {schedules.isError && <p className="inline-error" role="alert">{schedules.error.message}</p>}
-        {schedules.data?.items?.map((schedule) => (
+        {schedules.data?.items
+          ?.filter(
+            (schedule) =>
+              !schedule.hs_code_scope.length ||
+              (shipmentHsCode != null &&
+                schedule.hs_code_scope.some((scope) =>
+                  shipmentHsCode.toLowerCase().startsWith(scope.toLowerCase()),
+                )),
+          )
+          .map((schedule) => (
           <div className="amendment-card" key={schedule.id}>
             <strong>{schedule.scheme} · {schedule.review_status} / {schedule.source_status}</strong>
             <p>{schedule.notification_reference}</p>
@@ -420,6 +431,21 @@ export default function RegulatoryFinancePanel({
           </div>
         ))}
         {schedules.isSuccess && !schedules.data.items?.length && <p className="muted">No incentive schedules are registered.</p>}
+        {schedules.isSuccess &&
+          schedules.data.items?.length > 0 &&
+          !schedules.data.items.some(
+            (schedule) =>
+              !schedule.hs_code_scope.length ||
+              (shipmentHsCode != null &&
+                schedule.hs_code_scope.some((scope) =>
+                  shipmentHsCode.toLowerCase().startsWith(scope.toLowerCase()),
+                )),
+          ) && (
+            <p className="muted">
+              No registered incentive schedule matches this shipment HS code
+              {shipmentHsCode ? ` ${shipmentHsCode}` : ''}. Non-matching schedules are not shown.
+            </p>
+          )}
         {reviewSchedule.isError && <p className="inline-error" role="alert">{reviewSchedule.error.message}</p>}
         <form className="module-form" onSubmit={(event) => {
           event.preventDefault()

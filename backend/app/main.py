@@ -338,6 +338,13 @@ def update_shipment(shipment_id: UUID, payload: ShipmentPatch):
     return shipment
 
 
+@app.delete("/api/v1/shipments/{shipment_id}", status_code=204)
+def delete_shipment(shipment_id: UUID):
+    if not repository.delete_shipment(shipment_id):
+        raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Shipment was not found"})
+    return None
+
+
 @app.get("/api/v1/shipments/{shipment_id}/workspace")
 def get_workspace(shipment_id: UUID):
     shipment = repository.get_shipment(shipment_id)

@@ -19,6 +19,7 @@ from sqlalchemy import (
     Text,
     Uuid,
     create_engine,
+    delete,
     func,
     insert,
     make_url,
@@ -373,6 +374,25 @@ class PostgresRepository:
                     new_value=value,
                 )
             return updated
+
+
+    def delete_shipment(self, shipment_id: UUID) -> bool:
+        with self._connection(write=True) as connection:
+            for table in (
+                "operational_events",
+                "operational_dependencies",
+                "operational_impact_reports",
+                "operational_schedule_inputs",
+                "operational_records",
+            ):
+                connection.execute(
+                    text(f"DELETE FROM {table} WHERE shipment_id = :shipment_id"),
+                    {"shipment_id": str(shipment_id)},
+                )
+            result = connection.execute(
+                delete(shipments).where(shipments.c.id == shipment_id)
+            )
+            return result.rowcount > 0
 
     def add_document(self, shipment_id: UUID, document: Document) -> Document:
         with self._connection(write=True) as connection:
