@@ -123,8 +123,14 @@ export function FeasibilityPanel({
   result?: FeasibilityResult
   onSave: (plan: FeasibilityPlanInput) => void
 } & MutationState) {
-  const [planningDate, setPlanningDate] = useState('')
-  const [deadline, setDeadline] = useState('')
+  const [planningDate, setPlanningDate] = useState(() => new Date().toISOString().slice(0, 10))
+  const [deadline, setDeadline] = useState(() => {
+    const finishes = (result?.milestones ?? [])
+      .map((m) => (m as Record<string, unknown>).latest_finish)
+      .filter((v): v is string => typeof v === 'string' && v.length > 0)
+      .sort()
+    return finishes[finishes.length - 1] ?? ''
+  })
   const [tasks, setTasks] = useState<TaskDraft[]>([blankTask()])
   const [validationError, setValidationError] = useState('')
 
@@ -326,13 +332,64 @@ export function ExposurePanel({
   )
 }
 
-export function EvaluationDetails({ evaluation }: { evaluation?: Evaluation }) {
+export function EvaluationDetails({
+  evaluation,
+  onNavigateModule,
+}: {
+  evaluation?: Evaluation
+  onNavigateModule?: (moduleId: string) => void
+}) {
   if (!evaluation) return null
   return (
     <div className="evaluation-details">
       <p>Evaluated at {new Date(evaluation.evaluated_at).toLocaleString()}</p>
+      {evaluation.blockers.length > 0 && (
+        <div className="evaluation-group">
+          <strong>Blockers ({evaluation.blockers.length})</strong>
+          <ul className="evaluation-item-list">
+            {evaluation.blockers.map((item, index) => (
+              <li key={`blocker-${index}`}>
+                {String(item.message ?? item.code ?? Object.values(item).join(' · '))}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {evaluation.unverifiable_items.length > 0 && (
+        <div className="evaluation-group">
+          <strong>Unverifiable items ({evaluation.unverifiable_items.length})</strong>
+          <ul className="evaluation-item-list">
+            {evaluation.unverifiable_items.map((item, index) => (
+              <li key={`unverifiable-${index}`}>
+                {String(item.message ?? item.code ?? Object.values(item).join(' · '))}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {evaluation.recommended_actions?.length ? (
-        <ul>{evaluation.recommended_actions.map((action, index) => <li key={`action-${index}`}>{Object.values(action).map(String).join(' · ')}</li>)}</ul>
+        <div className="evaluation-group">
+          <strong>Next recommended actions</strong>
+          <ul className="evaluation-item-list">
+            {evaluation.recommended_actions.map((action, index) => {
+              const targetModule = typeof action.module === 'string' ? action.module : undefined
+              return (
+                <li key={`action-${index}`} className="evaluation-action-row">
+                  <span>{String(action.action ?? Object.values(action).map(String).join(' · '))}</span>
+                  {onNavigateModule && targetModule && (
+                    <button
+                      type="button"
+                      className="action-link-btn"
+                      onClick={() => onNavigateModule(targetModule)}
+                    >
+                      Open {targetModule}
+                    </button>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        </div>
       ) : null}
     </div>
   )

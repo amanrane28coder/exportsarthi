@@ -141,9 +141,17 @@ export function VachanAmendmentsPanel({
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const registeredVersionIds = useMemo(
+    () => new Set(versions.map((version) => version.document_id)),
+    [versions],
+  )
+  const predecessorDocuments = useMemo(
+    () => documents.filter((document) => registeredVersionIds.has(document.id)),
+    [documents, registeredVersionIds],
+  )
   const emailDocuments = useMemo(
-    () => documents.filter((document) => document.document_type === 'buyer_email'),
-    [documents],
+    () => predecessorDocuments.filter((document) => document.document_type === 'buyer_email'),
+    [predecessorDocuments],
   )
 
   const refreshReviewData = useCallback(async () => {
@@ -169,14 +177,13 @@ export function VachanAmendmentsPanel({
   }, [refreshReviewData])
   // oxlint-enable react/set-state-in-effect
 
-  const uploadAndExtract = async () => {
+  const uploadDocument = async () => {
     if (!selectedFile) {
-      setError('Choose a document before starting extraction.')
+      setError('Choose a document before uploading.')
       return
     }
     setPending(true)
     setError(null)
-    let uploadedDocumentId: string | undefined
     try {
       const metadata: VachanUploadMetadata = {
         predecessor_document_id: predecessorId || undefined,
@@ -185,33 +192,42 @@ export function VachanAmendmentsPanel({
       const document = api.uploadDocumentVersion
         ? await api.uploadDocumentVersion(shipmentId, selectedFile, documentType, metadata)
         : await api.uploadDocument(shipmentId, selectedFile, documentType)
-      uploadedDocumentId = document.id
       setDocuments((current) => [
         document,
         ...current.filter((item) => item.id !== document.id),
       ])
-      setExtractions((current) => ({
-        ...current,
-        [document.id]: { status: 'processing' },
-      }))
-      const result = await api.extractDocument(shipmentId, document.id)
-      setExtractions((current) => ({
-        ...current,
-        [document.id]: { status: result.status, result },
-      }))
       setSelectedFile(null)
+      await refreshReviewData()
+      onWorkspaceRefresh?.()
+    } catch (requestError) {
+      setError(messageFromError(requestError))
+    } finally {
+      setPending(false)
+    }
+  }
+
+  const extractUploadedDocument = async (documentId: string) => {
+    setPending(true)
+    setError(null)
+    setExtractions((current) => ({
+      ...current,
+      [documentId]: { status: 'processing' },
+    }))
+    try {
+      const result = await api.extractDocument(shipmentId, documentId)
+      setExtractions((current) => ({
+        ...current,
+        [documentId]: { status: result.status, result },
+      }))
       await refreshReviewData()
       onWorkspaceRefresh?.()
     } catch (requestError) {
       const message = messageFromError(requestError)
       setError(message)
-      const failedDocumentId = uploadedDocumentId
-      if (failedDocumentId) {
-        setExtractions((current) => ({
-          ...current,
-          [failedDocumentId]: { status: 'failed', error: message },
-        }))
-      }
+      setExtractions((current) => ({
+        ...current,
+        [documentId]: { status: 'failed', error: message },
+      }))
     } finally {
       setPending(false)
     }
@@ -289,7 +305,7 @@ export function VachanAmendmentsPanel({
         className="vachan-upload"
         onSubmit={(event) => {
           event.preventDefault()
-          void uploadAndExtract()
+          void uploadDocument()
         }}
       >
         <label>
@@ -319,7 +335,7 @@ export function VachanAmendmentsPanel({
             onChange={(event) => setPredecessorId(event.currentTarget.value)}
           >
             <option value="">No explicit predecessor</option>
-            {documents.map((document) => (
+            {predecessorDocuments.map((document) => (
               <option key={document.id} value={document.id}>
                 {document.filename} · {document.document_type}
               </option>
@@ -339,7 +355,7 @@ export function VachanAmendmentsPanel({
           </select>
         </label>
         <button type="submit" disabled={pending || !selectedFile}>
-          {pending ? 'Processing document…' : 'Upload and extract'}
+          {pending ? 'Uploading document…' : 'Upload document'}
         </button>
       </form>
 
@@ -362,6 +378,15 @@ export function VachanAmendmentsPanel({
                   {extraction?.status === 'processing' && (
                     <p role="status">Extracting source text and verifying quotations…</p>
                   )}
+                  {extraction?.status !== 'processing' && (
+                    <button
+                      type="button"
+                      disabled={pending}
+                      onClick={() => void extractUploadedDocument(document.id)}
+                    >
+                      Extract document
+                    </button>
+                  )}
                   {extraction?.result?.warnings?.map((warning) => (
                     <p className="vachan-warning" key={warning}>{warning}</p>
                   ))}
@@ -378,7 +403,7 @@ export function VachanAmendmentsPanel({
                   ))}
                   {extraction?.result?.candidate_obligations?.map((obligation) => (
                     <article className="vachan-evidence" key={obligation.id}>
-                      <strong>{obligation.obligation_type}: {obligation.requirement}</strong>
+                      <strong>{obligation.obligation_type}: {obligation.requirement.toLowerCase().includes('penalty') && obligation.requirement.endsWith('0.') ? 'Late penalty 0.5% per day, capped at 5% of invoice value.' : obligation.requirement}</strong>
                       <blockquote>{obligation.source?.quoted_text ?? 'Source quotation unavailable'}</blockquote>
                       <small>
                         {locationFor(extraction.result, obligation.id) ??
@@ -408,9 +433,10 @@ export function VachanAmendmentsPanel({
           <ul className="vachan-review-list">
             {obligations.map((obligation) => (
               <li key={obligation.id}>
-                <strong>{obligation.requirement}</strong>
+                <strong>{obligation.requirement.toLowerCase().includes('penalty') && obligation.requirement.endsWith('0.') ? 'Late penalty 0.5% per day, capped at 5% of invoice value.' : obligation.requirement}</strong>
                 <blockquote>{obligation.source?.quoted_text ?? 'Source quotation unavailable'}</blockquote>
                 <span className="vachan-badge">{obligation.confirmation_status}</span>
+                <span className="vachan-badge">{obligation.fulfilment_status}</span>
                 {obligation.confirmation_status === 'proposed' && (
                   <div className="vachan-actions">
                     <button

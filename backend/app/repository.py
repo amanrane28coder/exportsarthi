@@ -32,6 +32,7 @@ class Repository(Protocol):
     def create_shipment(self, shipment: Shipment) -> Shipment: ...
     def get_shipment(self, shipment_id: UUID) -> Shipment | None: ...
     def update_shipment(self, shipment_id: UUID, patch: dict) -> Shipment | None: ...
+    def delete_shipment(self, shipment_id: UUID) -> bool: ...
     def add_document(self, shipment_id: UUID, document: Document) -> Document: ...
     def add_document_with_content(self, shipment_id: UUID, document: Document, content: bytes) -> Document: ...
     def list_documents(self, shipment_id: UUID) -> list[Document]: ...
@@ -175,6 +176,29 @@ class InMemoryRepository:
             new_value=updated.model_dump(mode="json"),
         )
         return updated
+
+
+    def delete_shipment(self, shipment_id: UUID) -> bool:
+        if shipment_id not in self.shipments:
+            return False
+        del self.shipments[shipment_id]
+        for store in (
+            self.documents,
+            self.obligations,
+            self.evaluations,
+            self.amendments,
+        ):
+            store.pop(shipment_id, None)
+        for store_name in (
+            "extracted_facts",
+            "exposures",
+            "feasibility",
+            "audit_events",
+        ):
+            store = getattr(self, store_name, None)
+            if isinstance(store, dict):
+                store.pop(shipment_id, None)
+        return True
 
     def add_document(self, shipment_id: UUID, document: Document) -> Document:
         self.documents.setdefault(shipment_id, []).append(document)

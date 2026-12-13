@@ -1,9 +1,11 @@
 from datetime import date, datetime, timezone
+from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
+import pytest
 
 from app.main import app, repository
-from app.models import StatutoryRule
+from app.models import Document, StatutoryRule
 
 
 client = TestClient(app)
@@ -58,6 +60,10 @@ def test_evaluation_aggregates_confirmed_obligations_feasibility_and_tithi():
         files={"file": ("po.txt", b"Packaging must use export-grade cartons.", "text/plain")},
     )
     document_id = uploaded.json()["id"]
+    history = client.get(
+        f"/api/v1/shipments/{shipment_id}/vachan/amendments/history"
+    ).json()
+    assert any(item["document_id"] == document_id for item in history["versions"])
     obligation = client.post(
         f"/api/v1/shipments/{shipment_id}/documents/{document_id}/extract"
     ).json()["candidate_obligations"][0]
@@ -123,6 +129,30 @@ def test_tithi_date_is_required_when_rules_exist():
     assert dated["evaluation_date"] == "2026-02-01"
     assert any(item["code"] == "TITHI_EVIDENCE_UNVERIFIED" for item in dated["unverifiable_items"])
     assert not any(item["code"] == "TITHI_EVENT_DATE_REQUIRED" for item in dated["unverifiable_items"])
+
+
+def test_empty_tithi_catalogue_abstains_in_evaluation_and_replay(monkeypatch):
+    monkeypatch.setattr(repository, "list_statutory_rules", lambda: [])
+    created = client.post("/api/v1/shipments", json={
+        "buyer_name": "Catalogue test buyer",
+        "product_description": "synthetic fixture",
+        "destination_country": "UAE",
+    })
+    shipment_id = created.json()["id"]
+
+    evaluation = client.post(
+        f"/api/v1/shipments/{shipment_id}/evaluate",
+        json={"evaluation_date": "2026-02-01"},
+    ).json()
+    replay = client.post(
+        f"/api/v1/shipments/{shipment_id}/tithi/replay",
+        json={"event_date_from": "2026-01-01", "event_date_to": "2026-02-01"},
+    ).json()
+
+    assert evaluation["verdict"] != "ready_to_file"
+    assert any(item["code"] == "TITHI_CATALOGUE_UNAVAILABLE" for item in evaluation["unverifiable_items"])
+    assert replay["catalogue_status"] == "unavailable"
+    assert replay["changes"] == []
 
 
 def test_fulfilment_review_requires_exact_source_and_updates_readiness_graph():
@@ -628,6 +658,89 @@ def test_incomplete_confirmed_penalty_clause_is_recorded_unpriced():
     assert exposure.json()["amount"] is None
     evaluation = client.post(f"/api/v1/shipments/{shipment_id}/evaluate").json()
     assert any(item["code"] == "UNPRICED_CONTRACTUAL_RISK" for item in evaluation["warnings"])
+
+
+def test_timing_obligation_cannot_be_priced_as_a_penalty():
+    created = client.post("/api/v1/shipments", json={
+        "buyer_name": "Timing-only Buyer",
+        "product_description": "garments",
+        "destination_country": "UAE",
+        "currency": "USD",
+        "contract_value": "21000",
+    })
+    shipment_id = created.json()["id"]
+    uploaded = client.post(
+        f"/api/v1/shipments/{shipment_id}/documents",
+        data={"document_type": "purchase_order"},
+        files={"file": ("po.txt", b"Deliver the goods by 10 June.", "text/plain")},
+    )
+    document_id = uploaded.json()["id"]
+    obligation = client.post(
+        f"/api/v1/shipments/{shipment_id}/documents/{document_id}/extract"
+    ).json()["candidate_obligations"][0]
+    client.patch(
+        f"/api/v1/shipments/{shipment_id}/obligations/{obligation['id']}/decision",
+        json={"decision": "confirm"},
+    )
+
+    response = client.post(
+        f"/api/v1/shipments/{shipment_id}/exposures",
+        json={
+            "obligation_id": obligation["id"],
+            "delay_days": 3,
+            "terms": {
+                "penalty_type": "daily_percentage",
+                "currency": "USD",
+                "base": "contract_value",
+                "rate_percent_per_day": "1",
+                "reviewer_id": "test-reviewer",
+            },
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["error"] == "not_penalty_clause"
+    assert client.get(f"/api/v1/shipments/{shipment_id}/exposures").json()["items"] == []
+
+
+def test_legacy_uploaded_documents_are_adopted_without_duplicate_extraction():
+    created = client.post("/api/v1/shipments", json={
+        "buyer_name": "Previously Uploaded Buyer",
+        "product_description": "garments",
+        "destination_country": "UAE",
+    })
+    shipment = created.json()
+    shipment_id = shipment["id"]
+    document = Document(
+        id=uuid4(),
+        document_type="purchase_order",
+        filename="legacy-po.txt",
+        mime_type="text/plain",
+        processing_status="uploaded",
+        uploaded_at=datetime.now(timezone.utc),
+    )
+    repository.add_document_with_content(
+        UUID(shipment_id),
+        document,
+        b"Packaging must use export-grade cartons.",
+    )
+
+    listed = client.get(
+        f"/api/v1/shipments/{shipment_id}/vachan/documents"
+    ).json()
+    assert any(item["document"]["id"] == str(document.id) for item in listed)
+    history = client.get(
+        f"/api/v1/shipments/{shipment_id}/vachan/amendments/history"
+    ).json()
+    assert any(item["document_id"] == str(document.id) for item in history["versions"])
+
+    first = client.post(
+        f"/api/v1/shipments/{shipment_id}/documents/{document.id}/extract"
+    ).json()
+    second = client.post(
+        f"/api/v1/shipments/{shipment_id}/documents/{document.id}/extract"
+    ).json()
+    assert first["candidate_obligations"][0]["id"] == second["candidate_obligations"][0]["id"]
 
 
 def test_impact_graph_includes_real_document_obligation_and_task_nodes():

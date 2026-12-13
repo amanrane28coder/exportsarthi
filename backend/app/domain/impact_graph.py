@@ -123,11 +123,14 @@ def build_impact_graph(
 
     if feasibility:
         for milestone in feasibility.get("milestones", []):
-            milestone_node = f"milestone:{milestone['id']}"
+            milestone_id = milestone.get("id") or milestone.get("external_id")
+            if not milestone_id:
+                continue
+            milestone_node = f"milestone:{milestone_id}"
             nodes.append({
                 "id": milestone_node,
                 "type": "milestone",
-                "label": milestone.get("name", milestone["id"]),
+                "label": milestone.get("name", milestone_id),
                 "status": feasibility.get("status", "unverifiable"),
                 "metadata": milestone,
             })

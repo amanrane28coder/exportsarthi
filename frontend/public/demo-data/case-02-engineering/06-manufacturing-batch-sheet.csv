@@ -1,0 +1,5 @@
+SYNTHETIC DEMONSTRATION DATA — NOT A REAL TRADE DOCUMENT
+========================================================================
+heat_id,forging_lot,quantity_pcs,machined_date,mtc_status
+HEAT-DEMO-316L-01,FORGE-01,600,2027-03-11,AVAILABLE
+HEAT-DEMO-316L-02,FORGE-02,600,2027-03-12,MISSING

@@ -905,6 +905,7 @@ components:
         shortfall_quantity: {type: [string, "null"], description: Decimal quantity encoded as a string}
         grace_period_days: {type: integer, minimum: 0, default: 0}
         cap_amount: {type: [string, "null"], description: Decimal amount encoded as a string}
+        cap_percent_of_base: {type: [string, "null"], description: Optional maximum percentage of the selected contract or shipment value base; daily percentage penalties only}
         tiers:
           type: array
           items: {$ref: "#/components/schemas/PenaltyTier"}

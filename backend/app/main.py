@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -18,7 +19,7 @@ from app.document_formats import (
 from app.domain.legacy_gate import evaluate_legacy_gate
 from app.domain.feasibility import InvalidDependencyGraph, plan_feasibility
 from app.domain.impact_graph import ImpactGraphError, build_impact_graph, trace_impacts
-from app.domain.money import calculate_daily_penalty, parse_penalty_clause
+from app.domain.money import calculate_daily_penalty, has_penalty_clause, parse_penalty_clause
 from app.domain.tithi import replay_rules, rule_status_for_shipment, tithi_findings
 from app.domain.vachan import propose_obligations, verify_quotation
 from app.ingestion import (
@@ -158,9 +159,12 @@ def evaluate_with_exposures(
 
     rules = [
         rule for rule in repository.list_statutory_rules()
-        if rule.review_status == "approved"
+        if rule.review_status != "rejected"
     ]
-    if evaluation_date is None:
+    if not rules:
+        tithi_items, _ = tithi_findings([], shipment, evaluation_date or date.min)
+        findings["unverifiable_items"].extend(tithi_items)
+    elif evaluation_date is None:
         for rule in rules:
             findings["unverifiable_items"].append(Finding(
                 code="TITHI_EVENT_DATE_REQUIRED",
@@ -248,22 +252,35 @@ def evaluate_with_exposures(
     return evaluation.model_copy(update={"verdict": verdict})
 
 
-def shipment_impact_graph(shipment: Shipment, evaluation: Evaluation | None = None) -> dict:
+def shipment_impact_graph(
+    shipment: Shipment,
+    evaluation: Evaluation | None = None,
+    *,
+    documents=None,
+    obligations=None,
+    amendments=None,
+    feasibility=None,
+    exposures=None,
+    rules=None,
+) -> dict:
     return build_impact_graph(
         shipment=shipment,
-        documents=repository.list_documents(shipment.id),
-        obligations=repository.list_obligations(shipment.id),
-        amendments=repository.list_amendments(shipment.id),
-        feasibility=repository.get_feasibility(shipment.id),
-        rules=repository.list_statutory_rules(),
-        exposures=repository.list_exposures(shipment.id),
+        documents=documents if documents is not None else repository.list_documents(shipment.id),
+        obligations=obligations if obligations is not None else repository.list_obligations(shipment.id),
+        amendments=amendments if amendments is not None else repository.list_amendments(shipment.id),
+        feasibility=feasibility if feasibility is not None else repository.get_feasibility(shipment.id),
+        rules=rules if rules is not None else repository.list_statutory_rules(),
+        exposures=exposures if exposures is not None else repository.list_exposures(shipment.id),
         evaluation=evaluation or repository.latest_evaluation(shipment.id) or evaluate_with_exposures(shipment),
     )
 
 
 def read_document_content(document_id: UUID) -> bytes | None:
     try:
-        return repository.get_document_content(document_id)
+        content = repository.get_document_content(document_id)
+        if content is not None:
+            return content
+        return vachan_service.repository.get_document_content(document_id)
     except DocumentStorageError as exc:
         raise HTTPException(
             status_code=503,
@@ -332,21 +349,57 @@ def update_shipment(shipment_id: UUID, payload: ShipmentPatch):
     return shipment
 
 
+@app.delete("/api/v1/shipments/{shipment_id}", status_code=204)
+def delete_shipment(shipment_id: UUID):
+    if not repository.delete_shipment(shipment_id):
+        raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Shipment was not found"})
+    return None
+
+
 @app.get("/api/v1/shipments/{shipment_id}/workspace")
 def get_workspace(shipment_id: UUID):
     shipment = repository.get_shipment(shipment_id)
     if not shipment:
         raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Shipment was not found"})
-    evaluation = repository.latest_evaluation(shipment_id) or evaluate_with_exposures(shipment)
+    # Each repository call is a round trip to the database; fetch the
+    # independent collections concurrently so the workspace loads in
+    # roughly one round trip instead of seven sequential ones.
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        futures = {
+            "evaluation": pool.submit(repository.latest_evaluation, shipment_id),
+            "documents": pool.submit(repository.list_documents, shipment_id),
+            "extracted_facts": pool.submit(repository.list_extracted_facts, shipment_id),
+            "obligations": pool.submit(repository.list_obligations, shipment_id),
+            "amendments": pool.submit(repository.list_amendments, shipment_id),
+            "feasibility": pool.submit(repository.get_feasibility, shipment_id),
+            "exposures": pool.submit(repository.list_exposures, shipment_id),
+            "rules": pool.submit(repository.list_statutory_rules),
+        }
+        fetched = {name: future.result() for name, future in futures.items()}
+    evaluation = fetched["evaluation"] or evaluate_with_exposures(shipment)
+    documents = fetched["documents"]
+    obligations = fetched["obligations"]
+    amendments = fetched["amendments"]
+    feasibility = fetched["feasibility"]
+    exposures = fetched["exposures"]
     return {
         "shipment": shipment,
-        "documents": repository.list_documents(shipment_id),
-        "extracted_facts": repository.list_extracted_facts(shipment_id),
-        "obligations": repository.list_obligations(shipment_id),
-        "amendments": repository.list_amendments(shipment_id),
-        "feasibility": repository.get_feasibility(shipment_id) or {"status": "unverifiable", "milestones": [], "dependencies": [], "critical_path": [], "assumptions": ["No user-provided schedule durations are configured"]},
-        "exposures": repository.list_exposures(shipment_id),
-        "impact_graph": shipment_impact_graph(shipment, evaluation),
+        "documents": documents,
+        "extracted_facts": fetched["extracted_facts"],
+        "obligations": obligations,
+        "amendments": amendments,
+        "feasibility": feasibility or {"status": "unverifiable", "milestones": [], "dependencies": [], "critical_path": [], "assumptions": ["No user-provided schedule durations are configured"]},
+        "exposures": exposures,
+        "impact_graph": shipment_impact_graph(
+            shipment,
+            evaluation,
+            documents=documents,
+            obligations=obligations,
+            amendments=amendments,
+            feasibility=feasibility,
+            exposures=exposures,
+            rules=fetched["rules"],
+        ),
         "evaluation": evaluation,
     }
 
@@ -717,18 +770,20 @@ def replay_tithi(shipment_id: UUID, payload: RuleReplayInput):
     shipment = repository.get_shipment(shipment_id)
     if not shipment:
         raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Shipment was not found"})
-    rules = repository.list_statutory_rules()
+    rules = [
+        rule for rule in repository.list_statutory_rules()
+        if rule.review_status != "rejected"
+    ]
     replay = replay_rules(rules, shipment, payload.event_date_from, payload.event_date_to)
-    replay["evaluation_before"] = evaluate_with_exposures(
-        shipment,
-        payload.event_date_from,
-        payload.event_type,
-    )
-    replay["evaluation_after"] = evaluate_with_exposures(
-        shipment,
-        payload.event_date_to,
-        payload.event_type,
-    )
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        before = pool.submit(
+            evaluate_with_exposures, shipment, payload.event_date_from, payload.event_type
+        )
+        after = pool.submit(
+            evaluate_with_exposures, shipment, payload.event_date_to, payload.event_type
+        )
+        replay["evaluation_before"] = before.result()
+        replay["evaluation_after"] = after.result()
     replay["event_type"] = payload.event_type
     return replay
 
@@ -797,13 +852,65 @@ def create_penalty_exposure(shipment_id: UUID, payload: PenaltyExposureRequest):
         formula_parts = []
         currencies = set()
         for clause_obligation, terms, delay_days in clauses:
-            content = read_document_content(UUID(clause_obligation.source.document_id))
+            if not has_penalty_clause(clause_obligation.source.quoted_text):
+                raise HTTPException(
+                    status_code=422,
+                    detail={
+                        "error": "not_penalty_clause",
+                        "message": (
+                            "This confirmed obligation is not a penalty clause. "
+                            "A delivery date alone cannot be priced as a financial penalty."
+                        ),
+                    },
+                )
+            clause_document_id = UUID(clause_obligation.source.document_id)
+            content = read_document_content(clause_document_id)
             if content is None:
                 raise HTTPException(status_code=422, detail={"error": "source_unavailable", "message": "Original clause source is unavailable"})
-            try:
-                original_text = content.decode("utf-8-sig")
-            except UnicodeDecodeError as exc:
-                raise HTTPException(status_code=422, detail={"error": "source_unreadable", "message": "Original clause source is not UTF-8 text"}) from exc
+            processing_record = vachan_service.repository.get_processing_record(
+                clause_document_id
+            )
+            original_text = (
+                processing_record.get("full_text")
+                if processing_record is not None
+                else None
+            )
+            clause_document = next(
+                (
+                    item
+                    for item in repository.list_documents(shipment_id)
+                    if item.id == clause_document_id
+                ),
+                None,
+            )
+            if not original_text and clause_document is not None:
+                try:
+                    original_text = ingest_document_content(
+                        clause_document,
+                        content,
+                        ai_provider=ai_provider,
+                        max_pdf_pages=settings.ai_max_pdf_pages,
+                    ).full_text
+                except DocumentIngestionError as exc:
+                    raise HTTPException(
+                        status_code=422,
+                        detail={"error": "source_unreadable", "message": str(exc)},
+                    ) from exc
+                except AIProviderTransientError as exc:
+                    raise HTTPException(
+                        status_code=503,
+                        detail={"error": "ai_provider_unavailable", "message": str(exc)},
+                    ) from exc
+                except AIProviderError as exc:
+                    raise HTTPException(
+                        status_code=502,
+                        detail={"error": "ai_provider_error", "message": str(exc)},
+                    ) from exc
+            if not original_text:
+                try:
+                    original_text = content.decode("utf-8-sig")
+                except UnicodeDecodeError as exc:
+                    raise HTTPException(status_code=422, detail={"error": "source_unreadable", "message": "Original clause source is not readable"}) from exc
             if not verify_quotation(original_text, clause_obligation.source.quoted_text):
                 raise HTTPException(status_code=422, detail={"error": "source_quote_mismatch", "message": "Stored penalty clause does not match the original source"})
             try:
@@ -888,6 +995,17 @@ def create_penalty_exposure(shipment_id: UUID, payload: PenaltyExposureRequest):
     clause = obligation.source.quoted_text
     if not verify_quotation(original_text, clause):
         raise HTTPException(status_code=422, detail={"error": "source_quote_mismatch", "message": "Stored penalty clause does not match the original source"})
+    if not has_penalty_clause(clause):
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": "not_penalty_clause",
+                "message": (
+                    "This confirmed obligation is not a penalty clause. "
+                    "A delivery date alone cannot be priced as a financial penalty."
+                ),
+            },
+        )
 
     percentage, explicit_terms = parse_penalty_clause(clause)
     currency = shipment.currency

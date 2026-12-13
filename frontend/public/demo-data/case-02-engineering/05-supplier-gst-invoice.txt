@@ -1,0 +1,4 @@
+SYNTHETIC DEMONSTRATION DATA — NOT A REAL TRADE DOCUMENT
+========================================================================
+Invoice: DEMO-GST-SUP-02 | Date: 2027-03-04 | Supplier: Deccan Alloy Forgings (DEMO-GSTIN-SUP-02)
+Heats Supplied: HEAT-DEMO-316L-01 (600 pcs) + HEAT-DEMO-316L-02 (600 pcs) = 1,200 pcs

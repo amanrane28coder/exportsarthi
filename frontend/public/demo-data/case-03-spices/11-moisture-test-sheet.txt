@@ -1,0 +1,4 @@
+SYNTHETIC DEMONSTRATION DATA — NOT A REAL TRADE DOCUMENT
+========================================================================
+Lot CUMIN-DEMO-27A: 9.2% (Pass <= 10.0%)
+Lot CUMIN-DEMO-27B: Pending independent lab result (UNVERIFIABLE).

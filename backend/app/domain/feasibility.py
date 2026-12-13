@@ -54,9 +54,14 @@ def plan_feasibility(plan: FeasibilityPlanInput) -> dict:
                     "name": task.name,
                     "duration_days": task.duration_days,
                     "provenance": task.provenance,
+                    "earliest_start": None,
+                    "earliest_finish": None,
                     "latest_start": None,
                     "latest_finish": None,
                     "slack_days": None,
+                    "status": "unverifiable",
+                    "record_type": "task",
+                    "external_id": task.id,
                 }
                 for task in plan.tasks
             ],
@@ -116,6 +121,13 @@ def plan_feasibility(plan: FeasibilityPlanInput) -> dict:
             "latest_start": latest_start[task.id].isoformat(),
             "latest_finish": latest_finish[task.id].isoformat(),
             "slack_days": slack,
+            "status": (
+                "infeasible" if slack < 0
+                else "at_risk" if slack <= 1 or task.provenance == "TYPICAL"
+                else "feasible"
+            ),
+            "record_type": "task",
+            "external_id": task.id,
         })
 
     terminal_tasks = [task_id for task_id in order if not successors[task_id]]

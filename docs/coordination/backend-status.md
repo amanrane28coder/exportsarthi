@@ -418,3 +418,41 @@ Files changed: backend domain/API/models/persistence/tests, migration 005, root 
 Tests: backend 58 passed; frontend 13 passed; frontend build and lint passed; both OpenAPI files validated; `git diff --check` passed.
 API contract version: 0.2.0.
 Next action required from other agent: pull this feature branch, verify the connected UI against the demo API and update frontend-status.md; do not activate the seeded RoDTEP records until a human confirms the legal interpretation and source excerpt.
+
+## Working-branch QA and Operations persistence — 13 Dec 2026
+
+- Implementation commits pushed to `origin/Working-branch`: `6d634dd` (Operations persistence, transactional store changes and backend regressions) and `0e0e44b` (QA fixes, migration 007, contract and frontend integration).
+- Added the PostgreSQL Operations adapter and migration 007 for durable schedule inputs and event planning dates. Operations simulations remain transient; no live Supabase migration or credential-backed test was performed.
+- Added percentage-of-base penalty caps to the 0.2.0 API contract; improved unavailable Tithi catalogue reporting, operations validation/error handling, CSV import safety, email date handling, and graph layout.
+- No dependencies or lockfiles changed. The `backend/exportsarthi_backend.egg-info/` metadata was already included in the local backend implementation commit; no environment files or credentials were staged.
+- Verification after rebase: backend 119 passed; frontend 25 passed; frontend lint and production build passed; OpenAPI YAML parsed; `git diff --check` passed.
+- API contract: OpenAPI 3.1.0 / 0.2.0.
+
+HANDOFF: READY
+Commit SHA: `0e0e44b437197be200be34f74c897e27bbb4eb80` (implementation; pushed).
+Feature completed: Operations persistence and QA fixes integrated on `Working-branch`.
+Files changed: backend Operations adapter/store/router and tests; migration 007; OpenAPI 0.2.0; frontend Operations, Regulatory Finance, Vachan, graph and workspace integration/tests.
+Tests: backend 119 passed; frontend 25 passed; lint/build/OpenAPI YAML parse/diff check passed.
+API contract version: 0.2.0.
+Next action required from frontend agent: pull `Working-branch`, verify the integrated Operations and module workflows, and update frontend status; human Supabase migration/smoke testing remains pending.
+
+## CSV, Money-at-Risk and Vachan document visibility — 13 Dec 2026
+
+- Implementation commit: `0092ba0` (`fix: repair CSV finance and Vachan workflows`).
+- CSV import now handles leading blank lines, Excel `sep=` directives, delimiter sniffing, and normalized aliases such as `ID`, `Type`, and `Name`. The parser no longer mutates the shared `csv.excel` dialect.
+- Money-at-Risk now refuses to price a timing-only obligation as a penalty, the UI only offers confirmed source clauses with penalty language, and text verification supports previously uploaded Vachan-stored PDF/source content. Missing terms remain unpriced; no rates or amounts are inferred.
+- Vachan document listing and amendment history now adopt older canonical uploads into processing/version records. Adoption retains original bytes and existing extracted proposals, avoids re-extraction duplicates, records an audit event, and is covered for the in-memory and SQLAlchemy adapters. If original bytes are unavailable, the document is surfaced with an explicit error.
+- Legacy `.xls` retention and the existing extraction/amendment behavior remain unchanged.
+- Files changed: backend money/API, Operations CSV parser, Vachan repository/service and regression tests; frontend Operations CSV guidance and Regulatory Finance penalty filtering/tests (user authorized these cross-area UI fixes).
+- Packages: none added or changed. API contract remains OpenAPI 0.2.0; no endpoint schema change.
+- Verification: backend `pytest -q` — 124 passed; frontend `npm run test -- --run` — 7 files / 26 passed; frontend lint and production build passed; OpenAPI YAML parse and `git diff --check` passed.
+- Remote Supabase was not exercised; persistence adoption was verified with the SQLite-backed SQLAlchemy adapter and in-memory demo adapter. No credentials were read.
+- Implementation commit `0092ba0` is pushed to `origin/Working-branch`.
+
+HANDOFF: READY
+Commit SHA: `0092ba0` (implementation; pushed).
+Feature completed: CSV headers/separators, source-grounded penalty selection, and Vachan adoption of previously uploaded files.
+Files changed: `backend/app/domain/money.py`, `backend/app/main.py`, `backend/app/modules/operations/store.py`, `backend/app/modules/vachan_amendments/repository.py`, `backend/app/modules/vachan_amendments/service.py`, backend tests, and the two user-authorized frontend modules/tests.
+Tests: backend 124 passed; frontend 26 passed; frontend lint/build, OpenAPI parse and diff check passed.
+API contract version: 0.2.0 (unchanged).
+Next action required from frontend agent: pull and verify the CSV/finance UI behavior; no contract changes are required.

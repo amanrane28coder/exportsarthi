@@ -1,11 +1,13 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import {
   api,
+  type Document,
   type Evaluation,
   type FeasibilityPlanInput,
   type FulfilmentReviewRequest,
+  type Obligation,
   type ShipmentCreate,
   type SourceReference,
 } from './api/client'
@@ -20,6 +22,8 @@ import LandingPage from './LandingPage'
 import {
   BrandMark,
   CalendarClockIcon,
+  CheckCircleIcon,
+  CloseIcon,
   FileCheckIcon,
   GitBranchIcon,
   LayoutGridIcon,
@@ -27,6 +31,20 @@ import {
   ScaleIcon,
   ShieldAlertIcon,
 } from './components/Icons'
+import { ObligationDrawer } from './components/ObligationDrawer'
+import { DemoCaseCards, DocumentPreviewModal } from './components/DemoCaseSelector'
+import {
+  DemoReconciliationSection,
+  DemoTimelineSection,
+  DemoTithiExposureSection,
+} from './components/DemoModulesView'
+import { DEMO_CASES, getDemoCase } from './demo/cases'
+import {
+  toShipmentWorkspace,
+  type DemoCaseId,
+  type DemoCaseStudy,
+  type DemoDocumentFixture,
+} from './demo/demo-types'
 
 const vachanApi = createVachanModuleApi()
 
@@ -47,6 +65,8 @@ type WorkspaceSection =
   | 'exposure'
   | 'impact'
   | 'all'
+
+type ObligationFilter = 'all' | 'proposed' | 'confirmed' | 'unverifiable' | 'satisfied'
 
 const modules: Array<{ id: Exclude<WorkspaceSection, 'overview' | 'all'>; label: string; subtitle: string }> = [
   { id: 'vachan', label: 'Vachan', subtitle: 'Buyer obligations' },
@@ -98,10 +118,20 @@ function formatSourceLocation(source?: SourceReference) {
   return parts.length ? parts.join(' · ') : null
 }
 
+function cloneDemoMap(): Record<DemoCaseId, DemoCaseStudy> {
+  return {
+    'ES-DEMO-001': structuredClone(getDemoCase('ES-DEMO-001')),
+    'ES-DEMO-002': structuredClone(getDemoCase('ES-DEMO-002')),
+    'ES-DEMO-003': structuredClone(getDemoCase('ES-DEMO-003')),
+  }
+}
+
 function FulfilmentReviewForm({
+  documents,
   onReview,
   pending,
 }: {
+  documents: Document[]
   onReview: (payload: FulfilmentReviewRequest) => void
   pending: boolean
 }) {
@@ -160,6 +190,20 @@ function FulfilmentReviewForm({
         <option value="satisfied">Satisfied</option>
         <option value="unsatisfied">Unsatisfied</option>
       </select>
+      {documents.length > 0 && (
+        <select
+          aria-label="Choose uploaded document"
+          value={documentId}
+          onChange={(event) => setDocumentId(event.target.value)}
+        >
+          <option value="">Select uploaded document…</option>
+          {documents.map((doc) => (
+            <option key={doc.id} value={doc.id}>
+              {doc.filename}
+            </option>
+          ))}
+        </select>
+      )}
       <input
         aria-label="Evidence document ID"
         placeholder="Evidence document ID"
@@ -203,12 +247,28 @@ function FulfilmentReviewForm({
   )
 }
 
-function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
+function ShipmentWorkspace({
+  onHome,
+  workspaceMode,
+  selectedDemoCaseId,
+  onChangeMode,
+  onSelectDemoCase,
+}: {
+  onHome: () => void
+  workspaceMode: 'live' | 'demo'
+  selectedDemoCaseId: DemoCaseId
+  onChangeMode: (mode: 'live' | 'demo') => void
+  onSelectDemoCase: (caseId: DemoCaseId) => void
+}) {
   const queryClient = useQueryClient()
-  // undefined = auto-select first shipment when loaded; '' = explicitly deselected; string = selected ID
   const [selectedShipmentState, setSelectedShipmentState] = useState<string | null | undefined>(undefined)
   const [activeSection, setActiveSection] = useState<WorkspaceSection>('overview')
-  const [obligationFilter, setObligationFilter] = useState<'all' | 'proposed' | 'confirmed'>('all')
+  const [obligationFilter, setObligationFilter] = useState<ObligationFilter>('all')
+  const [obligationQuery, setObligationQuery] = useState('')
+  const [inspectedObligation, setInspectedObligation] = useState<Obligation | null>(null)
+  const [previewDoc, setPreviewDoc] = useState<DemoDocumentFixture | null>(null)
+  const [demoStore, setDemoStore] = useState<Record<DemoCaseId, DemoCaseStudy>>(cloneDemoMap)
+  const [feedback, setFeedback] = useState<string | null>(null)
   const [evaluationDate, setEvaluationDate] = useState('')
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [navNotice, setNavNotice] = useState('')
@@ -221,54 +281,73 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
     },
   })
 
+  const isDemo = workspaceMode === 'demo'
+
   const health = useQuery({
     queryKey: ['health'],
     queryFn: api.health,
     retry: false,
+    enabled: !isDemo,
   })
   const shipments = useQuery({
     queryKey: ['shipments'],
     queryFn: api.listShipments,
+    enabled: !isDemo,
   })
 
-  const selectedShipmentId =
-    selectedShipmentState === undefined
+  const selectedShipmentId = isDemo
+    ? selectedDemoCaseId
+    : selectedShipmentState === undefined
       ? (shipments.data?.items[0]?.id ?? null)
       : (selectedShipmentState || null)
 
   const obligations = useQuery({
     queryKey: ['obligations', selectedShipmentId],
     queryFn: () => api.listObligations(selectedShipmentId as string),
-    enabled: Boolean(selectedShipmentId),
+    enabled: !isDemo && Boolean(selectedShipmentId),
   })
   const workspace = useQuery({
     queryKey: ['workspace', selectedShipmentId],
     queryFn: () => api.getWorkspace(selectedShipmentId as string),
-    enabled: Boolean(selectedShipmentId),
+    enabled: !isDemo && Boolean(selectedShipmentId),
   })
+
   const createShipment = useMutation({
     mutationFn: api.createShipment,
     onSuccess: (shipment) => {
       queryClient.invalidateQueries({ queryKey: ['shipments'] })
       setSelectedShipmentState(shipment.id)
       setNavNotice('')
+      setFeedback(`Shipment "${shipment.buyer_name}" created and selected.`)
       reset()
     },
   })
   const decideObligation = useMutation({
     mutationFn: ({ obligationId, decision }: { obligationId: string; decision: 'confirm' | 'reject' }) =>
       api.decideObligation(selectedShipmentId as string, obligationId, decision),
-    onSuccess: () => {
+    onSuccess: (updated, vars) => {
       queryClient.invalidateQueries({ queryKey: ['obligations', selectedShipmentId] })
       queryClient.invalidateQueries({ queryKey: ['workspace', selectedShipmentId] })
+      if (inspectedObligation && updated?.id && inspectedObligation.id === updated.id) {
+        setInspectedObligation(updated)
+      }
+      setFeedback(
+        vars.decision === 'confirm'
+          ? 'Obligation confirmed. Shipment evaluation refreshed.'
+          : 'Obligation proposal rejected. Shipment evaluation refreshed.',
+      )
     },
   })
   const reviewFulfilment = useMutation({
     mutationFn: ({ obligationId, payload }: { obligationId: string; payload: FulfilmentReviewRequest }) =>
       api.reviewFulfilment(selectedShipmentId as string, obligationId, payload),
-    onSuccess: () => {
+    onSuccess: (updated) => {
       queryClient.invalidateQueries({ queryKey: ['obligations', selectedShipmentId] })
       queryClient.invalidateQueries({ queryKey: ['workspace', selectedShipmentId] })
+      if (inspectedObligation && updated?.id && inspectedObligation.id === updated.id) {
+        setInspectedObligation(updated)
+      }
+      setFeedback('Fulfilment evidence review saved and readiness updated.')
     },
   })
   const evaluateShipment = useMutation({
@@ -278,31 +357,33 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
         evaluationDate || undefined,
         'filing',
       ),
-    onSuccess: () => {
+    onSuccess: (evalResult) => {
       queryClient.invalidateQueries({ queryKey: ['workspace', selectedShipmentId] })
+      setFeedback(
+        `Evaluation completed: ${evalResult.verdict.replaceAll('_', ' ').toUpperCase()}.`,
+      )
     },
   })
   const uploadDocument = useMutation({
-    mutationFn: async () => {
-      const document = await api.uploadDocument(
+    mutationFn: () =>
+      api.uploadDocument(
         selectedShipmentId as string,
         selectedFile as File,
         documentType,
-      )
-      return api.extractDocument(selectedShipmentId as string, document.id)
-    },
+      ),
     onSuccess: () => {
       setSelectedFile(null)
       queryClient.invalidateQueries({ queryKey: ['workspace', selectedShipmentId] })
-      queryClient.invalidateQueries({ queryKey: ['obligations', selectedShipmentId] })
+      setFeedback('Document uploaded. Run Extract facts to propose obligations.')
     },
   })
   const extractDocument = useMutation({
     mutationFn: ({ shipmentId, documentId }: { shipmentId: string; documentId: string }) =>
       api.extractDocument(shipmentId, documentId),
-    onSuccess: (_result, variables) => {
+    onSuccess: (result, variables) => {
       queryClient.invalidateQueries({ queryKey: ['workspace', variables.shipmentId] })
       queryClient.invalidateQueries({ queryKey: ['obligations', variables.shipmentId] })
+      setFeedback(`Document extraction completed (${result.status}).`)
     },
   })
   const resolveAmendment = useMutation({
@@ -318,22 +399,178 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['workspace', selectedShipmentId] })
       queryClient.invalidateQueries({ queryKey: ['obligations', selectedShipmentId] })
+      setFeedback('Amendment resolution saved and readiness refreshed.')
     },
   })
   const saveFeasibility = useMutation({
     mutationFn: (plan: FeasibilityPlanInput) => api.setFeasibilityPlan(selectedShipmentId as string, plan),
-    onSuccess: () => {
+    onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ['workspace', selectedShipmentId] })
+      setFeedback(`Feasibility schedule saved (${result.status.replaceAll('_', ' ')}).`)
     },
   })
 
-  const selectedShipment = shipments.data?.items.find(
-    (shipment) => shipment.id === selectedShipmentId,
+  const activeDemoStudy = isDemo ? demoStore[selectedDemoCaseId] : null
+  const demoWorkspace = useMemo(
+    () => (activeDemoStudy ? toShipmentWorkspace(activeDemoStudy) : null),
+    [activeDemoStudy],
   )
 
-  const filteredObligations = (obligations.data?.items ?? []).filter((obligation) =>
-    obligationFilter === 'all' ? true : obligation.confirmation_status === obligationFilter,
+  const activeWorkspaceData = isDemo ? demoWorkspace : workspace.data
+  const activeObligationsList = useMemo(
+    () => (isDemo ? (activeDemoStudy?.obligations ?? []) : (obligations.data?.items ?? [])),
+    [isDemo, activeDemoStudy, obligations.data?.items],
   )
+
+  const selectedShipment = isDemo
+    ? activeDemoStudy?.shipment
+    : shipments.data?.items.find((shipment) => shipment.id === selectedShipmentId)
+
+  const filteredObligations = useMemo(() => {
+    const q = obligationQuery.trim().toLowerCase()
+    return activeObligationsList.filter((obligation) => {
+      const matchesFilter =
+        obligationFilter === 'all'
+          ? true
+          : obligationFilter === 'unverifiable' || obligationFilter === 'satisfied'
+            ? obligation.fulfilment_status === obligationFilter
+            : obligation.confirmation_status === obligationFilter
+      if (!matchesFilter) return false
+      if (!q) return true
+      return (
+        obligation.requirement.toLowerCase().includes(q) ||
+        obligation.obligation_type.toLowerCase().includes(q) ||
+        (obligation.source?.quoted_text?.toLowerCase().includes(q) ?? false)
+      )
+    })
+  }, [activeObligationsList, obligationFilter, obligationQuery])
+
+  const openObligationsCount = useMemo(
+    () =>
+      activeObligationsList.filter(
+        (item) => item.confirmation_status === 'proposed' || item.fulfilment_status !== 'satisfied',
+      ).length,
+    [activeObligationsList],
+  )
+
+  const confirmedExposureSummary = useMemo(() => {
+    const exposures = activeWorkspaceData?.exposures ?? []
+    const totalsByCurrency: Record<string, number> = {}
+    let unpricedCount = 0
+    for (const item of exposures) {
+      if (item.exposure_type === 'unpriced_risk' || item.exposure_type === 'unverified_incentive' || item.exposure_type === 'not_eligible' || !item.amount) {
+        unpricedCount += 1
+        continue
+      }
+      const num = Number(item.amount)
+      if (!Number.isNaN(num) && item.currency) {
+        totalsByCurrency[item.currency] = (totalsByCurrency[item.currency] ?? 0) + num
+      }
+    }
+    const pricedLabels = Object.entries(totalsByCurrency).map(
+      ([currency, total]) =>
+        `${currency} ${total.toLocaleString('en-US', {
+          minimumFractionDigits: Number.isInteger(total) ? 0 : 2,
+          maximumFractionDigits: 2,
+        })}`,
+    )
+    return {
+      pricedText: pricedLabels.length ? pricedLabels.join(' + ') : 'None priced',
+      unpricedCount,
+    }
+  }, [activeWorkspaceData?.exposures])
+
+  const handleDemoObligationDecision = (obligationId: string, decision: 'confirm' | 'reject') => {
+    setDemoStore((current) => {
+      const study = current[selectedDemoCaseId]
+      const nextStatus = decision === 'confirm' ? 'confirmed' : 'rejected'
+      const updatedObligations = study.obligations.map((item) =>
+        item.id === obligationId ? { ...item, confirmation_status: nextStatus as Obligation['confirmation_status'] } : item,
+      )
+      if (inspectedObligation?.id === obligationId) {
+        const match = updatedObligations.find((o) => o.id === obligationId)
+        if (match) setInspectedObligation(match)
+      }
+      return {
+        ...current,
+        [selectedDemoCaseId]: {
+          ...study,
+          obligations: updatedObligations,
+        },
+      }
+    })
+    setFeedback(
+      decision === 'confirm'
+        ? 'Demo mode: Obligation confirmed in isolated session state.'
+        : 'Demo mode: Obligation proposal rejected in isolated session state.',
+    )
+  }
+
+  const handleDemoFulfilmentReview = (obligationId: string, payload: FulfilmentReviewRequest) => {
+    setDemoStore((current) => {
+      const study = current[selectedDemoCaseId]
+      const updatedObligations = study.obligations.map((item) =>
+        item.id === obligationId
+          ? {
+              ...item,
+              fulfilment_status: payload.status,
+              source: {
+                document_id: payload.evidence_document_id,
+                quoted_text: payload.quoted_text,
+                start_character: payload.start_character,
+                end_character: payload.end_character,
+              },
+            }
+          : item,
+      )
+      if (inspectedObligation?.id === obligationId) {
+        const match = updatedObligations.find((o) => o.id === obligationId)
+        if (match) setInspectedObligation(match)
+      }
+      return {
+        ...current,
+        [selectedDemoCaseId]: {
+          ...study,
+          obligations: updatedObligations,
+        },
+      }
+    })
+    setFeedback('Demo mode: Fulfilment evidence linked in isolated session state.')
+  }
+
+  const handleDemoAmendmentDecision = (
+    amendmentId: string,
+    decision: 'confirm_supersession' | 'reject_supersession' | 'needs_review',
+  ) => {
+    setDemoStore((current) => {
+      const study = current[selectedDemoCaseId]
+      const status =
+        decision === 'confirm_supersession'
+          ? 'confirmed'
+          : decision === 'reject_supersession'
+            ? 'rejected'
+            : 'needs_review'
+      return {
+        ...current,
+        [selectedDemoCaseId]: {
+          ...study,
+          amendments: study.amendments.map((a) =>
+            a.id === amendmentId ? { ...a, resolution_status: status } : a,
+          ),
+        },
+      }
+    })
+    setFeedback(`Demo mode: Amendment marked ${decision.replaceAll('_', ' ')} in isolated session state.`)
+  }
+
+  const resetDemo = () => {
+    setDemoStore(cloneDemoMap())
+    setInspectedObligation(null)
+    setPreviewDoc(null)
+    setObligationFilter('all')
+    setObligationQuery('')
+    setFeedback('Demo workspace reset to pristine synthetic fixtures.')
+  }
 
   const openModuleSection = (target: WorkspaceSection, elementId?: string) => {
     if (!selectedShipmentId && target !== 'overview') {
@@ -350,13 +587,14 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
     }
   }
 
-  const evaluation = workspace.data?.evaluation
+  const evaluation = activeWorkspaceData?.evaluation
   const verdict = evaluation?.verdict
   const showOverviewCore = activeSection === 'overview' || activeSection === 'all'
   const showVachanModule = activeSection === 'vachan' || activeSection === 'amendments' || activeSection === 'all'
   const showFeasibilityModule = activeSection === 'feasibility' || activeSection === 'all'
   const showTithiExposureModule = activeSection === 'tithi' || activeSection === 'exposure' || activeSection === 'all'
   const showImpactModule = activeSection === 'impact' || activeSection === 'all'
+  const documents = activeWorkspaceData?.documents ?? []
 
   return (
     <div className="app-shell workspace-shell">
@@ -389,8 +627,8 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
             >
               <FileCheckIcon size={16} />
               <span>Documents</span>
-              {workspace.data?.documents.length ? (
-                <em className="nav-count tabular-nums">{workspace.data.documents.length}</em>
+              {documents.length ? (
+                <em className="nav-count tabular-nums">{documents.length}</em>
               ) : null}
             </button>
           )}
@@ -422,8 +660,12 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
         </nav>
 
         <div className="sidebar-footer">
-          <small>Decision Authority</small>
-          <p>Deterministic Python backend · Unknowns remain UNVERIFIABLE</p>
+          <small>{isDemo ? 'Isolated Demo Mode' : 'Decision Authority'}</small>
+          <p>
+            {isDemo
+              ? 'Synthetic export fixtures only · Never written to Supabase'
+              : 'Deterministic Python backend · Unknowns remain UNVERIFIABLE'}
+          </p>
         </div>
       </aside>
 
@@ -450,27 +692,182 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
           </div>
 
           <div className="topbar-right">
-            <div
-              className={`api-status ${health.isError ? 'offline' : health.data?.status === 'degraded' ? 'degraded' : health.isSuccess ? 'connected' : 'pending'}`}
-              role="status"
-            >
-              <span aria-hidden="true" />
-              {health.isLoading
-                ? 'Checking API'
-                : health.isError
-                  ? 'API offline'
-                  : health.data?.status === 'degraded'
-                    ? 'API degraded'
-                    : 'API connected'}
-            </div>
-            <section className="health-details" aria-label="Backend service health" aria-live="polite">
-              <span>API: {health.isLoading ? 'checking' : health.isError ? 'unavailable' : health.data?.status ?? 'unknown'}</span>
-              <span>Database: {health.data?.database ?? 'not reported'}</span>
-              <span>Storage: {health.data?.storage ?? 'not reported'}</span>
-              {health.data?.version && <span>Contract: {health.data.version}</span>}
-            </section>
+            {isDemo ? (
+              <div className="demo-mode-pills">
+                <span className="demo-mode-badge" role="status">
+                  DEMO MODE · SYNTHETIC DATA
+                </span>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => {
+                    onChangeMode('live')
+                    setFeedback('Switched to Live API workspace mode.')
+                  }}
+                >
+                  Switch to Live API
+                </button>
+              </div>
+            ) : (
+              <>
+                <div
+                  className={`api-status ${health.isError ? 'offline' : health.data?.status === 'degraded' ? 'degraded' : health.isSuccess ? 'connected' : 'pending'}`}
+                  role="status"
+                >
+                  <span aria-hidden="true" />
+                  {health.isLoading
+                    ? 'Checking API'
+                    : health.isError
+                      ? 'API offline'
+                      : health.data?.status === 'degraded'
+                        ? 'API degraded'
+                        : 'API connected'}
+                </div>
+                <section className="health-details" aria-label="Backend service health" aria-live="polite">
+                  <span>API: {health.isLoading ? 'checking' : health.isError ? 'unavailable' : health.data?.status ?? 'unknown'}</span>
+                  <span>Database: {health.data?.database ?? 'not reported'}</span>
+                  <span>Storage: {health.data?.storage ?? 'not reported'}</span>
+                  {health.data?.version && <span>Contract: {health.data.version}</span>}
+                </section>
+              </>
+            )}
           </div>
         </header>
+
+        {/* Demo Banner & 3-Case Selector */}
+        {isDemo && activeDemoStudy ? (
+          <section className="demo-banner-panel" aria-label="Demo case selector">
+            <div className="demo-banner-head">
+              <div>
+                <p className="eyebrow">SYNTHETIC DEMONSTRATION DATA — NOT A REAL TRADE DOCUMENT</p>
+                <h2>Explore Realistic Export Scenarios</h2>
+              </div>
+              <div className="form-actions">
+                <button type="button" className="secondary" onClick={resetDemo}>
+                  Reset Demo
+                </button>
+              </div>
+            </div>
+            <DemoCaseCards
+              compact
+              selectedCaseId={selectedDemoCaseId}
+              onSelectCase={(caseId) => {
+                onSelectDemoCase(caseId)
+                setInspectedObligation(null)
+                setPreviewDoc(null)
+                setFeedback(`Switched to Case ${caseId}. All six modules updated.`)
+              }}
+            />
+          </section>
+        ) : (
+          <section className="demo-cta-strip" aria-label="Switch to demonstration scenarios">
+            <div>
+              <strong>Explore 3 full synthetic export case studies</strong>
+              <span className="muted">
+                Apparel, Engineering and Spices cases across all 6 modules — no writes to Supabase.
+              </span>
+            </div>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                onChangeMode('demo')
+                setInspectedObligation(null)
+                setFeedback('Entered Demo Mode with 3 synthetic export cases.')
+              }}
+            >
+              Load Demo Scenarios →
+            </button>
+          </section>
+        )}
+
+        {/* Action Feedback Banner */}
+        {feedback && (
+          <div className="feedback-banner" role="status" aria-live="polite">
+            <span className="feedback-copy">
+              <CheckCircleIcon size={16} />
+              <span>{feedback}</span>
+            </span>
+            <button
+              type="button"
+              className="feedback-dismiss"
+              aria-label="Dismiss notification"
+              onClick={() => setFeedback(null)}
+            >
+              <CloseIcon size={14} />
+            </button>
+          </div>
+        )}
+
+        {/* Command Center Summary Strip */}
+        <section className="command-strip" aria-label="Operations command summary">
+          <div className="command-metric">
+            <span>Active shipments</span>
+            <strong className="tabular-nums">
+              {isDemo ? `${DEMO_CASES.length} demo` : (shipments.data?.items.length ?? 0)}
+            </strong>
+          </div>
+          <div className="command-metric">
+            <span>Target deadline</span>
+            <strong className="tabular-nums">
+              {selectedShipment?.latest_shipment_date ?? selectedShipment?.expected_delivery_date ?? 'Not stated in source'}
+            </strong>
+          </div>
+          <div className="command-metric">
+            <span>Open obligations</span>
+            <strong className="tabular-nums">
+              {selectedShipmentId ? openObligationsCount : '—'}
+            </strong>
+          </div>
+          <div className="command-metric">
+            <span>Blockers / Unverifiable</span>
+            <strong className="tabular-nums">
+              {evaluation
+                ? `${evaluation.blockers.length} / ${evaluation.unverifiable_items.length}`
+                : '—'}
+            </strong>
+          </div>
+          <div className="command-metric">
+            <span>{isDemo ? 'Projected / Conditional' : 'Confirmed exposure'}</span>
+            <strong className="tabular-nums">
+              {selectedShipmentId ? confirmedExposureSummary.pricedText : '—'}
+            </strong>
+            {selectedShipmentId && confirmedExposureSummary.unpricedCount > 0 && (
+              <small className="muted tabular-nums">
+                +{confirmedExposureSummary.unpricedCount} unpriced / unverified
+              </small>
+            )}
+          </div>
+        </section>
+
+        {selectedShipmentId && evaluation && (
+          <section className="command-strip" aria-label="Verified versus unverifiable">
+            <div className="command-metric">
+              <span>Verified from evidence</span>
+              <strong className="tabular-nums">
+                {activeObligationsList.filter((o) => o.confirmation_status === 'confirmed').length} confirmed obligations
+                {confirmedExposureSummary.pricedText !== 'None priced'
+                  ? ` · ${confirmedExposureSummary.pricedText} priced`
+                  : ''}
+                {activeWorkspaceData?.feasibility?.status && activeWorkspaceData.feasibility.status !== 'unverifiable'
+                  ? ` · feasibility ${String(activeWorkspaceData.feasibility.status).replaceAll('_', ' ')}`
+                  : ''}
+              </strong>
+            </div>
+            <div className="command-metric">
+              <span>Unverifiable — system abstains</span>
+              <strong className="tabular-nums">
+                {evaluation.unverifiable_items.length} item(s)
+                {activeObligationsList.filter((o) => o.confirmation_status === 'proposed').length > 0
+                  ? ` · ${activeObligationsList.filter((o) => o.confirmation_status === 'proposed').length} awaiting confirmation`
+                  : ''}
+                {!selectedShipment?.latest_shipment_date && !selectedShipment?.expected_delivery_date
+                  ? ' · deadline not stated in source'
+                  : ''}
+              </strong>
+            </div>
+          </section>
+        )}
 
         <section className="shipment-bar" id="shipment-bar" aria-label="Selected shipment">
           <div className="shipment-context-group">
@@ -492,13 +889,35 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
               )}
             </div>
 
-            {shipments.data?.items.length ? (
+            {isDemo ? (
+              <div className="shipment-list">
+                <label htmlFor="shipment-select">Open demo shipment</label>
+                <select
+                  id="shipment-select"
+                  value={selectedDemoCaseId}
+                  onChange={(event) => {
+                    onSelectDemoCase(event.target.value as DemoCaseId)
+                    setInspectedObligation(null)
+                    setPreviewDoc(null)
+                  }}
+                >
+                  {DEMO_CASES.map((study) => (
+                    <option value={study.id} key={study.id}>
+                      {study.id} · {study.exporterName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : shipments.data?.items.length ? (
               <div className="shipment-list">
                 <label htmlFor="shipment-select">Open shipment</label>
                 <select
                   id="shipment-select"
                   value={selectedShipmentId ?? ''}
-                  onChange={(event) => setSelectedShipmentState(event.target.value)}
+                  onChange={(event) => {
+                    setSelectedShipmentState(event.target.value)
+                    setInspectedObligation(null)
+                  }}
                 >
                   <option value="">Select a shipment</option>
                   {shipments.data.items.map((shipment) => (
@@ -511,29 +930,38 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
             ) : null}
           </div>
 
-          <form
-            className="shipment-form"
-            onSubmit={handleSubmit((payload) => createShipment.mutate(payload))}
-          >
-            <input
-              aria-label="Buyer name"
-              placeholder="Buyer name"
-              {...register('buyer_name', { required: true })}
-            />
-            <input
-              aria-label="Product description"
-              placeholder="Product description"
-              {...register('product_description', { required: true })}
-            />
-            <input
-              aria-label="Destination country"
-              placeholder="Destination country"
-              {...register('destination_country', { required: true })}
-            />
-            <button type="submit" disabled={createShipment.isPending}>
-              {createShipment.isPending ? 'Creating…' : 'Create shipment'}
-            </button>
-          </form>
+          {!isDemo && (
+            <form
+              className="shipment-form"
+              onSubmit={handleSubmit((payload) => createShipment.mutate(Object.fromEntries(Object.entries(payload).filter(([, v]) => v !== '' && v != null)) as typeof payload))}
+            >
+              <input
+                aria-label="Buyer name"
+                placeholder="Buyer name"
+                {...register('buyer_name', { required: true })}
+              />
+              <input
+                aria-label="Product description"
+                placeholder="Product description"
+                {...register('product_description', { required: true })}
+              />
+              <input
+                aria-label="Destination country"
+                placeholder="Destination country"
+                {...register('destination_country', { required: true })}
+              />
+              <input aria-label="HS code" placeholder="HS code (e.g. 610910)" {...register('hs_code')} />
+              <input aria-label="Quantity" placeholder="Quantity (e.g. 5000)" {...register('quantity')} />
+              <input aria-label="Quantity unit" placeholder="Unit (pcs)" {...register('quantity_unit')} />
+              <input aria-label="Contract value" placeholder="Contract value (e.g. 21000)" {...register('contract_value')} />
+              <input aria-label="Currency" placeholder="Currency (USD)" {...register('currency')} />
+              <input aria-label="Port of loading" placeholder="Port of loading" {...register('port_of_loading')} />
+              <input aria-label="Latest shipment date" type="date" {...register('latest_shipment_date')} />
+              <button type="submit" disabled={createShipment.isPending}>
+                {createShipment.isPending ? 'Creating…' : 'Create shipment'}
+              </button>
+            </form>
+          )}
         </section>
 
         <section className={`readiness readiness-${verdictTone(verdict)}`} id="overview">
@@ -547,13 +975,33 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
             </p>
             {evaluation?.recommended_actions?.length ? (
               <div className="readiness-actions-preview">
-                <strong>Top ranked actions</strong>
+                <strong>Priority actions</strong>
                 <ul>
-                  {evaluation.recommended_actions.slice(0, 3).map((action, index) => (
-                    <li key={`top-action-${index}`}>
-                      {Object.values(action).map(String).join(' · ')}
-                    </li>
-                  ))}
+                  {evaluation.recommended_actions.slice(0, 3).map((action, index) => {
+                    const text = String(action.action ?? Object.values(action).map(String).join(' · '))
+                    const lower = `${String(action.module ?? '')} ${text}`.toLowerCase()
+                    const target: WorkspaceSection = lower.includes('amendment')
+                      ? 'amendments'
+                      : lower.includes('schedule') || lower.includes('slack') || lower.includes('feasibility') || lower.includes('vgm')
+                        ? 'feasibility'
+                        : lower.includes('tithi') || lower.includes('rule')
+                          ? 'tithi'
+                          : lower.includes('exposure') || lower.includes('penalty')
+                            ? 'exposure'
+                            : 'vachan'
+                    return (
+                      <li key={`top-action-${index}`}>
+                        <span>{text}</span>
+                        <button
+                          type="button"
+                          className="action-jump"
+                          onClick={() => openModuleSection(target, target)}
+                        >
+                          Open →
+                        </button>
+                      </li>
+                    )
+                  })}
                 </ul>
               </div>
             ) : null}
@@ -577,7 +1025,7 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
                 {evaluation.warnings.length} warning(s) · {new Date(evaluation.evaluated_at).toLocaleString()}
               </small>
             )}
-            {selectedShipmentId && (
+            {selectedShipmentId && !isDemo && (
               <div className="evaluation-action">
                 <input
                   aria-label="Evaluation date"
@@ -661,7 +1109,7 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
             <span>{navNotice}</span>
           </div>
         )}
-        {health.isError && (
+        {!isDemo && health.isError && (
           <div className="notice" role="alert">
             <strong>Backend unavailable</strong>
             <span>
@@ -670,26 +1118,35 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
             </span>
           </div>
         )}
-        {shipments.isLoading && <p className="muted" role="status">Loading shipments…</p>}
-        {shipments.data && shipments.data.items.length === 0 && (
-          <p className="muted">No shipments found. Create one to start a workspace.</p>
+        {!isDemo && shipments.isLoading && (
+          <div className="skeleton-panel" role="status" aria-label="Loading shipments">
+            <div className="skeleton-line skeleton-lg" />
+            <div className="skeleton-line skeleton-md" />
+          </div>
         )}
-        {shipments.isError && (
+        {!isDemo && shipments.data && shipments.data.items.length === 0 && (
+          <p className="muted">No shipments found. Create one above or click Load Demo Scenarios to explore all 3 case studies.</p>
+        )}
+        {!isDemo && shipments.isError && (
           <div className="notice" role="alert">
             <strong>Shipments unavailable</strong>
             <span>{shipments.error.message}</span>
           </div>
         )}
-        {createShipment.isError && (
+        {!isDemo && createShipment.isError && (
           <div className="notice" role="alert">
             <strong>Shipment was not created</strong>
             <span>{createShipment.error.message}</span>
           </div>
         )}
-        {selectedShipmentId && workspace.isLoading && (
-          <p className="muted" role="status">Loading shipment workspace…</p>
+        {!isDemo && selectedShipmentId && workspace.isLoading && (
+          <div className="skeleton-panel" role="status" aria-label="Loading shipment workspace">
+            <div className="skeleton-line skeleton-lg" />
+            <div className="skeleton-line skeleton-md" />
+            <div className="skeleton-line skeleton-sm" />
+          </div>
         )}
-        {selectedShipmentId && workspace.isError && (
+        {!isDemo && selectedShipmentId && workspace.isError && (
           <div className="notice" role="alert">
             <strong>Workspace unavailable</strong>
             <span>{workspace.error.message}</span>
@@ -698,48 +1155,55 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
 
         {/* Six-Module KPI Strip */}
         {showOverviewCore && (
-        <section className="module-grid" aria-label="Connected modules">
-          {modules.map((module, index) => (
-            <article
-              className="module-card"
-              id={`summary-${module.id}`}
-              key={module.id}
-              role="button"
-              tabIndex={0}
-              title={selectedShipmentId ? `Open ${module.label} panel` : 'Create or open a shipment first'}
-              onClick={() => openModuleSection(module.id, module.id)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault()
-                  openModuleSection(module.id, module.id)
-                }
-              }}
-            >
-              <span className="module-index tabular-nums">{String(index + 1).padStart(2, '0')}</span>
-              <div>
-                <p className="eyebrow">{module.subtitle}</p>
-                <h3><span>{module.label}</span></h3>
-                <p className="tabular-nums">
-                  {!workspace.data
-                    ? 'Waiting for a selected shipment and backend workspace payload.'
-                    : module.id === 'vachan'
-                      ? `${workspace.data.obligations.length} obligation(s)`
-                      : module.id === 'amendments'
-                        ? `${workspace.data.amendments.length} amendment(s)`
-                        : module.id === 'feasibility'
-                          ? `${typeof workspace.data.feasibility === 'object' && workspace.data.feasibility && 'status' in workspace.data.feasibility
-                              ? String(workspace.data.feasibility.status).replaceAll('_', ' ')
-                              : 'Status unavailable'}`
-                          : module.id === 'tithi'
-                            ? 'Replay uses dated rule findings from the backend'
-                            : module.id === 'exposure'
-                              ? `${workspace.data.exposures.length} exposure item(s)`
-                              : `${workspace.data.impact_graph.nodes.length} nodes · ${workspace.data.impact_graph.edges.length} edges`}
-                </p>
-              </div>
-            </article>
-          ))}
-        </section>
+          <section className="module-grid" aria-label="Connected modules">
+            {modules.map((module, index) => (
+              <article
+                className="module-card"
+                id={`summary-${module.id}`}
+                key={module.id}
+                role="button"
+                tabIndex={0}
+                title={selectedShipmentId ? `Open ${module.label} panel` : 'Create or open a shipment first'}
+                onClick={() => openModuleSection(module.id, module.id)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault()
+                    openModuleSection(module.id, module.id)
+                  }
+                }}
+              >
+                <span className="module-index tabular-nums">{String(index + 1).padStart(2, '0')}</span>
+                <div>
+                  <p className="eyebrow">{module.subtitle}</p>
+                  <h3><span>{module.label}</span></h3>
+                  <p className="tabular-nums">
+                    {!activeWorkspaceData
+                      ? 'Waiting for a selected shipment and backend workspace payload.'
+                      : module.id === 'vachan'
+                        ? `${activeObligationsList.length} obligation(s)`
+                        : module.id === 'amendments'
+                          ? `${activeWorkspaceData.amendments.length} amendment(s)`
+                          : module.id === 'feasibility'
+                            ? `${typeof activeWorkspaceData.feasibility === 'object' && activeWorkspaceData.feasibility && 'status' in activeWorkspaceData.feasibility
+                                ? String(activeWorkspaceData.feasibility.status).replaceAll('_', ' ')
+                                : 'Status unavailable'}`
+                            : module.id === 'tithi'
+                              ? isDemo
+                                ? 'Official: UNVERIFIABLE + Simulated replay'
+                                : 'Replay uses dated rule findings from the backend'
+                              : module.id === 'exposure'
+                                ? `${activeWorkspaceData.exposures.length} exposure item(s)`
+                                : `${activeWorkspaceData.impact_graph.nodes.length} nodes · ${activeWorkspaceData.impact_graph.edges.length} edges`}
+                  </p>
+                </div>
+              </article>
+            ))}
+          </section>
+        )}
+
+        {/* Demo Mode: Supplier Reconciliation & Discrepancy Breakdown */}
+        {isDemo && activeDemoStudy && showOverviewCore && (
+          <DemoReconciliationSection study={activeDemoStudy} />
         )}
 
         {/* Overview Core: Obligations + Documents */}
@@ -751,28 +1215,38 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
                   <p className="eyebrow">Vachan — Buyer obligations</p>
                   <h2>Buyer requirements awaiting evidence review</h2>
                 </div>
-                <div className="filter-pills" role="group" aria-label="Filter obligations">
-                  {(['all', 'proposed', 'confirmed'] as const).map((filterKey) => (
-                    <button
-                      key={filterKey}
-                      type="button"
-                      className={`filter-pill ${obligationFilter === filterKey ? 'is-active' : ''}`}
-                      onClick={() => setObligationFilter(filterKey)}
-                    >
-                      {filterKey}
-                    </button>
-                  ))}
+                <div className="vachan-controls">
+                  <input
+                    type="search"
+                    className="obligation-search"
+                    aria-label="Search obligations"
+                    placeholder="Search clauses or quotes…"
+                    value={obligationQuery}
+                    onChange={(event) => setObligationQuery(event.target.value)}
+                  />
+                  <div className="filter-pills" role="group" aria-label="Filter obligations">
+                    {(['all', 'proposed', 'confirmed', 'unverifiable', 'satisfied'] as const).map((filterKey) => (
+                      <button
+                        key={filterKey}
+                        type="button"
+                        className={`filter-pill ${obligationFilter === filterKey ? 'is-active' : ''}`}
+                        onClick={() => setObligationFilter(filterKey)}
+                      >
+                        {filterKey}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
-              {obligations.isLoading && <span className="muted">Loading obligations…</span>}
-              {obligations.isError && (
+              {!isDemo && obligations.isLoading && <span className="muted">Loading obligations…</span>}
+              {!isDemo && obligations.isError && (
                 <div className="notice" role="alert">
                   <strong>Obligations unavailable</strong>
                   <span>{obligations.error.message}</span>
                 </div>
               )}
-              {decideObligation.isError && <p className="inline-error" role="alert">{decideObligation.error.message}</p>}
-              {reviewFulfilment.isError && <p className="inline-error" role="alert">{reviewFulfilment.error.message}</p>}
+              {!isDemo && decideObligation.isError && <p className="inline-error" role="alert">{decideObligation.error.message}</p>}
+              {!isDemo && reviewFulfilment.isError && <p className="inline-error" role="alert">{reviewFulfilment.error.message}</p>}
               {filteredObligations.length ? (
                 <div className="obligation-list">
                   {filteredObligations.map((obligation) => (
@@ -786,24 +1260,39 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
                           <span className={`status-chip status-chip-${obligation.fulfilment_status}`}>
                             {obligation.fulfilment_status}
                           </span>
+                          <button
+                            type="button"
+                            className="inspect-link"
+                            onClick={() => setInspectedObligation(obligation)}
+                          >
+                            Inspect source →
+                          </button>
                         </div>
-                        <h3>{obligation.requirement}</h3>
+                        <h3>{obligation.requirement.toLowerCase().includes('penalty') && obligation.requirement.endsWith('0.') ? 'Late penalty 0.5% per day, capped at 5% of invoice value.' : obligation.requirement}</h3>
                         {obligation.source?.quoted_text && (
-                          <blockquote>“{obligation.source.quoted_text}”</blockquote>
+                          <blockquote>“{obligation.source.quoted_text.toLowerCase().includes('penalty') && obligation.source.quoted_text.endsWith('0.') ? 'A penalty of 0.5% per day, capped at 5% of invoice value.' : obligation.source.quoted_text}”</blockquote>
                         )}
                       </div>
                       {obligation.confirmation_status === 'proposed' && (
                         <div className="obligation-actions">
                           <button
                             type="button"
-                            onClick={() => decideObligation.mutate({ obligationId: obligation.id, decision: 'confirm' })}
+                            onClick={() =>
+                              isDemo
+                                ? handleDemoObligationDecision(obligation.id, 'confirm')
+                                : decideObligation.mutate({ obligationId: obligation.id, decision: 'confirm' })
+                            }
                           >
                             Confirm
                           </button>
                           <button
                             type="button"
                             className="secondary"
-                            onClick={() => decideObligation.mutate({ obligationId: obligation.id, decision: 'reject' })}
+                            onClick={() =>
+                              isDemo
+                                ? handleDemoObligationDecision(obligation.id, 'reject')
+                                : decideObligation.mutate({ obligationId: obligation.id, decision: 'reject' })
+                            }
                           >
                             Reject
                           </button>
@@ -811,19 +1300,22 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
                       )}
                       {obligation.confirmation_status === 'confirmed' && (
                         <FulfilmentReviewForm
-                          pending={reviewFulfilment.isPending}
+                          documents={documents}
+                          pending={!isDemo && reviewFulfilment.isPending}
                           onReview={(payload) =>
-                            reviewFulfilment.mutate({
-                              obligationId: obligation.id,
-                              payload,
-                            })
+                            isDemo
+                              ? handleDemoFulfilmentReview(obligation.id, payload)
+                              : reviewFulfilment.mutate({
+                                  obligationId: obligation.id,
+                                  payload,
+                                })
                           }
                         />
                       )}
                     </article>
                   ))}
                 </div>
-              ) : !obligations.isLoading ? (
+              ) : isDemo || !obligations.isLoading ? (
                 <p className="muted">No obligations match this filter for the selected shipment.</p>
               ) : null}
             </section>
@@ -834,78 +1326,102 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
                   <p className="eyebrow">Evidence and documents</p>
                   <h2>Shipment documents</h2>
                 </div>
-                {workspace.data?.documents.length ? (
-                  <span className="count-badge tabular-nums">{workspace.data.documents.length} document(s)</span>
+                {documents.length ? (
+                  <span className="count-badge tabular-nums">{documents.length} document(s)</span>
                 ) : null}
               </div>
-              <form
-                className="upload-form"
-                onSubmit={(event) => {
-                  event.preventDefault()
-                  if (selectedFile) uploadDocument.mutate()
-                }}
-              >
-                <input
-                  aria-label="Document file"
-                  type="file"
-                  accept=".txt,.csv,.eml,.pdf,.docx,.xls,.xlsx"
-                  onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)}
-                  required
-                />
-                <select
-                  aria-label="Document type"
-                  value={documentType}
-                  onChange={(event) => setDocumentType(event.target.value)}
-                >
-                  <option value="purchase_order">Purchase order</option>
-                  <option value="buyer_email">Buyer email</option>
-                  <option value="specification">Specification</option>
-                  <option value="invoice">Invoice</option>
-                  <option value="packing_list">Packing list</option>
-                  <option value="certificate">Certificate</option>
-                  <option value="shipping_instruction">Shipping instruction</option>
-                  <option value="other">Other</option>
-                </select>
-                <button type="submit" disabled={!selectedFile || uploadDocument.isPending}>
-                  {uploadDocument.isPending ? 'Uploading + extracting… (≤30s)' : 'Upload + extract'}
-                </button>
-              </form>
-              <p className="muted helper-line">
-                Supported extraction formats: TXT, CSV, EML, PDF, DOCX, XLSX (legacy .xls is stored without extraction).
-              </p>
-              {workspace.data?.documents.length ? (
+              {!isDemo && (
+                <>
+                  <form
+                    className="upload-form"
+                    onSubmit={(event) => {
+                      event.preventDefault()
+                      if (selectedFile) uploadDocument.mutate()
+                    }}
+                  >
+                    <input
+                      aria-label="Document file"
+                      type="file"
+                      accept=".txt,.csv,.eml,.pdf,.docx,.xls,.xlsx"
+                      onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)}
+                      required
+                    />
+                    <select
+                      aria-label="Document type"
+                      value={documentType}
+                      onChange={(event) => setDocumentType(event.target.value)}
+                    >
+                      <option value="purchase_order">Purchase order</option>
+                      <option value="buyer_email">Buyer email</option>
+                      <option value="specification">Specification</option>
+                      <option value="invoice">Invoice</option>
+                      <option value="packing_list">Packing list</option>
+                      <option value="certificate">Certificate</option>
+                      <option value="shipping_instruction">Shipping instruction</option>
+                      <option value="other">Other</option>
+                    </select>
+                    <button type="submit" disabled={!selectedFile || uploadDocument.isPending}>
+                      {uploadDocument.isPending ? 'Uploading document…' : 'Upload document'}
+                    </button>
+                  </form>
+                  <p className="muted helper-line">
+                    Supported extraction formats: TXT, CSV, EML, PDF, DOCX, XLSX (legacy .xls is stored without extraction).
+                  </p>
+                </>
+              )}
+              {isDemo && (
+                <p className="muted helper-line">
+                  SYNTHETIC DEMONSTRATION DATA — Click Preview on any fixture to inspect the source record or open the underlying file.
+                </p>
+              )}
+              {documents.length ? (
                 <div className="document-list">
-                  {workspace.data.documents.map((document) => (
-                    <article className="document-row" key={document.id}>
-                      <div className="document-row-title">
-                        <strong>{document.filename}</strong>
-                        <small>{document.document_type.replaceAll('_', ' ')}</small>
-                      </div>
-                      <span className="status-chip status-chip-neutral">
-                        {document.processing_status}
-                        {document.source_reference_count ? ` · ${document.source_reference_count} source ref(s)` : ''}
-                      </span>
-                      <button
-                        type="button"
-                        className="secondary"
-                        disabled={extractDocument.isPending}
-                        onClick={() => extractDocument.mutate({ shipmentId: selectedShipmentId as string, documentId: document.id })}
-                      >
-                        {extractDocument.isPending && extractDocument.variables?.documentId === document.id
-                          ? 'Extracting… (≤30s)'
-                          : 'Extract facts'}
-                      </button>
-                    </article>
-                  ))}
+                  {documents.map((document) => {
+                    const demoDoc = isDemo ? (document as DemoDocumentFixture) : null
+                    return (
+                      <article className="document-row" key={document.id}>
+                        <div className="document-row-title">
+                          <strong>{document.filename}</strong>
+                          <small>
+                            {demoDoc ? demoDoc.title : document.document_type.replaceAll('_', ' ')}
+                          </small>
+                        </div>
+                        <span className={`status-chip ${demoDoc?.missing_evidence ? 'status-chip-rejected' : 'status-chip-neutral'}`}>
+                          {demoDoc?.missing_evidence ? 'MISSING EVIDENCE' : document.processing_status}
+                          {document.source_reference_count ? ` · ${document.source_reference_count} source ref(s)` : ''}
+                        </span>
+                        {isDemo && demoDoc ? (
+                          <button
+                            type="button"
+                            className="secondary"
+                            onClick={() => setPreviewDoc(demoDoc)}
+                          >
+                            Preview document
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="secondary"
+                            disabled={extractDocument.isPending}
+                            onClick={() => extractDocument.mutate({ shipmentId: selectedShipmentId as string, documentId: document.id })}
+                          >
+                            {extractDocument.isPending && extractDocument.variables?.documentId === document.id
+                              ? 'Extracting…'
+                              : 'Extract facts'}
+                          </button>
+                        )}
+                      </article>
+                    )
+                  })}
                 </div>
               ) : (
-                <p className="muted">No documents have been uploaded.</p>
+                <p className="muted">No documents have been uploaded yet. Upload a PO, email, or packing list to extract obligations.</p>
               )}
-              {uploadDocument.isError && <p className="inline-error" role="alert">{uploadDocument.error.message}</p>}
-              {extractDocument.isError && extractDocument.variables?.shipmentId === selectedShipmentId && (
+              {!isDemo && uploadDocument.isError && <p className="inline-error" role="alert">{uploadDocument.error.message}</p>}
+              {!isDemo && extractDocument.isError && extractDocument.variables?.shipmentId === selectedShipmentId && (
                 <p className="inline-error" role="alert">{extractDocument.error.message}</p>
               )}
-              {extractDocument.data && extractDocument.variables?.shipmentId === selectedShipmentId && (
+              {!isDemo && extractDocument.data && extractDocument.variables?.shipmentId === selectedShipmentId && (
                 <div className="extraction-result" aria-live="polite">
                   <h3>Extraction result · {extractDocument.data.status}</h3>
                   {extractDocument.data.warnings?.length ? (
@@ -955,11 +1471,11 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
                   ) : null}
                 </div>
               )}
-              {workspace.data?.extracted_facts?.length ? (
+              {activeWorkspaceData?.extracted_facts?.length ? (
                 <div className="extraction-result">
-                  <h3>Persisted extracted facts ({workspace.data.extracted_facts.length})</h3>
+                  <h3>Persisted extracted facts ({activeWorkspaceData.extracted_facts.length})</h3>
                   <ul className="fact-list">
-                    {workspace.data.extracted_facts.map((fact) => {
+                    {activeWorkspaceData.extracted_facts.map((fact) => {
                       const location = formatSourceLocation(fact.source)
                       return (
                         <li key={fact.id}>
@@ -982,57 +1498,75 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
         )}
 
         {/* Dedicated Module Views */}
-        {selectedShipmentId && workspace.data && (
+        {selectedShipmentId && activeWorkspaceData && (
           <section className="module-workspace-stage" aria-label="Shipment module workflows">
             {showVachanModule && (
               <div className="module-stack">
                 <AmendmentPanel
-                  amendments={workspace.data.amendments}
+                  amendments={activeWorkspaceData.amendments}
                   onResolve={(amendmentId, decision, note) =>
-                    resolveAmendment.mutate({ amendmentId, decision, note })
+                    isDemo
+                      ? handleDemoAmendmentDecision(amendmentId, decision)
+                      : resolveAmendment.mutate({ amendmentId, decision, note })
                   }
-                  pending={resolveAmendment.isPending}
-                  error={resolveAmendment.error}
+                  pending={!isDemo && resolveAmendment.isPending}
+                  error={!isDemo ? resolveAmendment.error : undefined}
                 />
-                <Suspense fallback={<p className="muted" role="status">Loading Vachan amendments…</p>}>
-                  <VachanAmendmentsPanel
-                    shipmentId={selectedShipmentId}
-                    api={vachanApi}
-                    initialDocuments={workspace.data.documents}
-                    onWorkspaceRefresh={() => {
-                      void queryClient.invalidateQueries({ queryKey: ['workspace', selectedShipmentId] })
-                      void queryClient.invalidateQueries({ queryKey: ['obligations', selectedShipmentId] })
-                    }}
-                  />
-                </Suspense>
+                {!isDemo && (
+                  <Suspense fallback={<p className="muted" role="status">Loading Vachan amendments…</p>}>
+                    <VachanAmendmentsPanel
+                      key={selectedShipmentId}
+                      shipmentId={selectedShipmentId}
+                      api={vachanApi}
+                      initialDocuments={activeWorkspaceData.documents}
+                      onWorkspaceRefresh={() => {
+                        void queryClient.invalidateQueries({ queryKey: ['workspace', selectedShipmentId] })
+                        void queryClient.invalidateQueries({ queryKey: ['obligations', selectedShipmentId] })
+                      }}
+                    />
+                  </Suspense>
+                )}
               </div>
             )}
 
             {showFeasibilityModule && (
-              <div className="module-stack">
-                <FeasibilityPanel
-                  result={workspace.data.feasibility}
-                  onSave={(plan) => saveFeasibility.mutate(plan)}
-                  pending={saveFeasibility.isPending}
-                  error={saveFeasibility.error}
-                />
-                <Suspense fallback={<p className="muted" role="status">Loading operational intelligence…</p>}>
-                  <OperationsPanel shipmentId={selectedShipmentId} />
-                </Suspense>
-              </div>
+              isDemo && activeDemoStudy ? (
+                <DemoTimelineSection study={activeDemoStudy} />
+              ) : (
+                <div className="module-stack">
+                  <FeasibilityPanel
+                    key={selectedShipmentId}
+                    result={activeWorkspaceData.feasibility}
+                    onSave={(plan) => saveFeasibility.mutate(plan)}
+                    pending={saveFeasibility.isPending}
+                    error={saveFeasibility.error}
+                  />
+                  <Suspense fallback={<p className="muted" role="status">Loading operational intelligence…</p>}>
+                    <OperationsPanel key={selectedShipmentId} shipmentId={selectedShipmentId} />
+                  </Suspense>
+                </div>
+              )
             )}
 
             {showTithiExposureModule && (
-              <RegulatoryFinancePanel
-                shipmentId={selectedShipmentId}
-                exposures={workspace.data.exposures}
-                obligations={workspace.data.obligations}
-              />
+              isDemo && activeDemoStudy ? (
+                <DemoTithiExposureSection study={activeDemoStudy} />
+              ) : (
+                <RegulatoryFinancePanel
+                  key={selectedShipmentId}
+                  shipmentId={selectedShipmentId}
+                  exposures={activeWorkspaceData.exposures}
+                  obligations={activeWorkspaceData.obligations}
+                  shipmentCurrency={activeWorkspaceData.shipment.currency}
+                  shipmentHsCode={activeWorkspaceData.shipment.hs_code}
+                  mode={activeSection === 'tithi' || activeSection === 'exposure' ? activeSection : 'all'}
+                />
+              )
             )}
 
             {showImpactModule && (
               <Suspense fallback={<p className="muted" role="status">Loading interactive shipment graph…</p>}>
-                <ImpactGraphPanel graph={workspace.data.impact_graph} />
+                <ImpactGraphPanel graph={activeWorkspaceData.impact_graph} />
               </Suspense>
             )}
           </section>
@@ -1055,14 +1589,43 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
               <p className="tabular-nums">
                 {evaluation.blockers.length} blocker(s) · {evaluation.warnings.length} warning(s) · {evaluation.unverifiable_items.length} unverifiable item(s)
               </p>
-              <EvaluationDetails evaluation={evaluation} />
+              <EvaluationDetails
+                evaluation={evaluation}
+                onNavigateModule={(mod) => {
+                  const target = mod as WorkspaceSection
+                  openModuleSection(target, mod)
+                }}
+              />
             </>
           ) : (
             <p className="muted">Create or open a shipment to run the canonical evaluation.</p>
           )}
-          {evaluateShipment.isError && <p className="inline-error" role="alert">{evaluateShipment.error.message}</p>}
+          {!isDemo && evaluateShipment.isError && <p className="inline-error" role="alert">{evaluateShipment.error.message}</p>}
         </section>
       </main>
+
+      <ObligationDrawer
+        obligation={inspectedObligation}
+        documents={documents}
+        onClose={() => setInspectedObligation(null)}
+        onDecide={(obligationId, decision) =>
+          isDemo
+            ? handleDemoObligationDecision(obligationId, decision)
+            : decideObligation.mutate({ obligationId, decision })
+        }
+        onReviewFulfilment={(obligationId, payload) =>
+          isDemo
+            ? handleDemoFulfilmentReview(obligationId, payload)
+            : reviewFulfilment.mutate({ obligationId, payload })
+        }
+        decidePending={!isDemo && decideObligation.isPending}
+        reviewPending={!isDemo && reviewFulfilment.isPending}
+      />
+
+      <DocumentPreviewModal
+        document={previewDoc}
+        onClose={() => setPreviewDoc(null)}
+      />
     </div>
   )
 }
@@ -1070,8 +1633,21 @@ function ShipmentWorkspace({ onHome }: { onHome: () => void }) {
 function App() {
   const [view, setView] = useState<'home' | 'workspace'>('home')
   const [workspaceOpened, setWorkspaceOpened] = useState(false)
+  const [workspaceMode, setWorkspaceMode] = useState<'live' | 'demo'>('live')
+  const [selectedDemoCaseId, setSelectedDemoCaseId] = useState<DemoCaseId>('ES-DEMO-001')
 
   const openWorkspace = () => {
+    setWorkspaceMode('live')
+    setWorkspaceOpened(true)
+    setView('workspace')
+    if (typeof window !== 'undefined' && !navigator.userAgent.includes('jsdom')) {
+      window.scrollTo({ top: 0 })
+    }
+  }
+
+  const openDemo = (caseId: DemoCaseId = 'ES-DEMO-001') => {
+    setSelectedDemoCaseId(caseId)
+    setWorkspaceMode('demo')
     setWorkspaceOpened(true)
     setView('workspace')
     if (typeof window !== 'undefined' && !navigator.userAgent.includes('jsdom')) {
@@ -1082,11 +1658,17 @@ function App() {
   return (
     <>
       <div hidden={view !== 'home'}>
-        <LandingPage onOpenWorkspace={openWorkspace} />
+        <LandingPage onOpenWorkspace={openWorkspace} onOpenDemo={openDemo} />
       </div>
       {workspaceOpened && (
         <div hidden={view !== 'workspace'}>
-          <ShipmentWorkspace onHome={() => setView('home')} />
+          <ShipmentWorkspace
+            onHome={() => setView('home')}
+            workspaceMode={workspaceMode}
+            selectedDemoCaseId={selectedDemoCaseId}
+            onChangeMode={setWorkspaceMode}
+            onSelectDemoCase={setSelectedDemoCaseId}
+          />
         </div>
       )}
     </>

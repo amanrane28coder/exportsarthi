@@ -1,13 +1,10 @@
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from app.models import PenaltyTerms
 
 
 def _decimal_text(value: Decimal) -> str:
-    rendered = format(value, "f")
-    if "." not in rendered:
-        return f"{rendered}.00"
-    return rendered
+    return format(value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP), "f")
 
 
 def _daily_amount(
@@ -46,11 +43,11 @@ def calculate_penalty(
     shipment_currency: str | None,
     delay_days: int | None,
 ) -> tuple[str, str]:
+    if shipment_currency is not None and terms.currency != shipment_currency:
+        raise ValueError("Penalty currency must match shipment currency; no FX conversion is applied")
     if terms.penalty_type in {"daily_percentage", "tiered_daily_percentage"}:
         if delay_days is None:
             raise ValueError("Delay days are required for daily penalties")
-        if terms.currency != shipment_currency:
-            raise ValueError("Penalty currency must match shipment currency; no FX conversion is applied")
         raw_base = contract_value if terms.base == "contract_value" else shipment_value
         if raw_base is None:
             raise ValueError("The selected penalty value base is not available on the shipment")
@@ -75,6 +72,19 @@ def calculate_penalty(
     if terms.cap_amount is not None:
         amount = min(amount, terms.cap_amount)
         formula += f"; capped at {terms.cap_amount} {terms.currency}"
+    if terms.cap_percent_of_base is not None:
+        raw_base = contract_value if terms.base == "contract_value" else shipment_value
+        if raw_base is None:
+            raise ValueError("A percentage-of-base cap requires the selected shipment value")
+        try:
+            cap_base = Decimal(raw_base)
+        except InvalidOperation as exc:
+            raise ValueError("The selected cap base is not a valid decimal amount") from exc
+        if not cap_base.is_finite() or cap_base < 0:
+            raise ValueError("The selected cap base must be finite and non-negative")
+        percentage_cap = cap_base * terms.cap_percent_of_base / Decimal(100)
+        amount = min(amount, percentage_cap)
+        formula += f"; capped at {terms.cap_percent_of_base}% of {cap_base} {terms.currency} ({percentage_cap})"
     return _decimal_text(amount), f"Decimal arithmetic: {formula}"
 
 

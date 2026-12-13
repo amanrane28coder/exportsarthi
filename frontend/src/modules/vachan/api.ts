@@ -21,12 +21,13 @@ async function request<T>(
   baseUrl: string,
   path: string,
   init?: RequestInit,
+  timeoutMs = 30000,
 ): Promise<T> {
   let response: Response
   try {
     response = await fetch(`${baseUrl}${path}`, {
       ...init,
-      signal: init?.signal ?? AbortSignal.timeout(30000),
+      signal: init?.signal ?? AbortSignal.timeout(timeoutMs),
       headers: {
         Accept: 'application/json',
         ...init?.headers,
@@ -35,7 +36,7 @@ async function request<T>(
   } catch (error) {
     if (error instanceof DOMException && error.name === 'TimeoutError') {
       throw new Error(
-        'Extraction timed out after 30s. The document is saved — retry, ' +
+        `Request timed out after ${Math.round(timeoutMs / 1000)}s. The document is saved — retry, ` +
           'or check the backend/AI provider.',
       )
     }
@@ -92,6 +93,7 @@ export function createVachanModuleApi(baseUrl = defaultBaseUrl): VachanModuleApi
         baseUrl,
         `${shipmentPath(shipmentId)}/documents/${encodeURIComponent(documentId)}/extract`,
         { method: 'POST' },
+        120000,
       ),
     listObligations: (shipmentId) =>
       request<{ items: Obligation[] }>(

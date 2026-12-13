@@ -1,0 +1,4 @@
+SYNTHETIC DEMONSTRATION DATA — NOT A REAL TRADE DOCUMENT
+========================================================================
+Document: DEMO-TRANSPORT-001 | Carrier: Deccan Inland Logistics (Demo)
+Route: Tiruppur -> Nhava Sheva CFS | Planned Pickup: 2027-02-16

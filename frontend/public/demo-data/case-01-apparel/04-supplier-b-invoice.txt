@@ -1,0 +1,6 @@
+SYNTHETIC DEMONSTRATION DATA — NOT A REAL TRADE DOCUMENT
+========================================================================
+Invoice No: DEMO-SUP-INV-01B | Date: 2027-02-04
+Supplier: Kovai Garment Manufacturing, Coimbatore (DEMO-GSTIN-SUP-01B)
+Consignee: Meridian Apparel Works (For Shipment ES-DEMO-001)
+Delivered Quantity: 2,000 pieces (100% cotton crew-neck T-shirts)

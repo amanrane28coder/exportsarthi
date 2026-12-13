@@ -1,0 +1,5 @@
+SYNTHETIC DEMONSTRATION DATA — NOT A REAL TRADE DOCUMENT
+========================================================================
+Document: DEMO-SI-2027-001 | Route: Nhava Sheva (INNSA) -> Jebel Ali (AEJEA)
+Partial Shipment: Prohibited | Latest Shipment: 2027-02-24
+VGM Status: UNVERIFIABLE — CONTAINER TARE / VERIFIED WEIGHING EVIDENCE REQUIRED

@@ -49,6 +49,41 @@ def test_daily_penalty_grace_period_and_cap_use_decimal_arithmetic():
     assert "4 billable day(s)" in formula
 
 
+def test_percentage_cap_and_currency_are_applied_to_every_penalty_type():
+    capped = PenaltyTerms(
+        penalty_type="daily_percentage",
+        currency="USD",
+        base="contract_value",
+        rate_percent_per_day="50",
+        cap_percent_of_base="10",
+        reviewer_id="reviewer-1",
+    )
+    amount, formula = calculate_penalty(
+        capped,
+        contract_value="1000",
+        shipment_value=None,
+        shipment_currency="USD",
+        delay_days=5,
+    )
+    assert amount == "100.00"
+    assert "capped at 10% of 1000 USD (100)" in formula
+
+    fixed_eur = PenaltyTerms(
+        penalty_type="fixed",
+        currency="EUR",
+        fixed_amount="25",
+        reviewer_id="reviewer-1",
+    )
+    with pytest.raises(ValueError, match="must match shipment currency"):
+        calculate_penalty(
+            fixed_eur,
+            contract_value="1000",
+            shipment_value=None,
+            shipment_currency="USD",
+            delay_days=None,
+        )
+
+
 def test_tiered_penalty_and_shortfall_preserve_fractions():
     tiered = PenaltyTerms(
         penalty_type="tiered_daily_percentage",

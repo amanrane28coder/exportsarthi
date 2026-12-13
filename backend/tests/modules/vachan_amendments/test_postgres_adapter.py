@@ -187,6 +187,27 @@ def test_email_attachment_names_persist_with_the_document_version():
     assert version.attachment_names == ["po-revised.xlsx"]
 
 
+def test_legacy_canonical_document_is_adopted_and_remains_readable():
+    storage = FakeStorage()
+    repository, _engine = _postgres_repository(storage)
+    shipment = make_shipment(repository)
+    adapter = PostgresVachanRepository(repository)
+    document = _document(shipment.id)
+    content = b"Quantity: 500 cartons"
+    repository.add_document_with_content(shipment.id, document, content)
+    service = VachanService(adapter)
+
+    documents = service.list_documents(shipment.id)
+    history = service.amendment_history(shipment.id)
+    extracted = service.extract_document(shipment.id, document.id)
+
+    assert any(item.document.id == document.id for item in documents)
+    assert any(item.document_id == document.id for item in history.versions)
+    assert adapter.get_document_content(document.id) == content
+    assert extracted.candidate_obligations[0].source.quoted_text == "Quantity: 500 cartons"
+    assert len(repository.list_obligations(shipment.id)) == 1
+
+
 def test_database_failure_after_storage_upload_removes_orphaned_object(monkeypatch):
     storage = FakeStorage()
     repository, _engine = _postgres_repository(storage)

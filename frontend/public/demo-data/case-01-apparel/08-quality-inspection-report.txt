@@ -1,0 +1,4 @@
+SYNTHETIC DEMONSTRATION DATA — NOT A REAL TRADE DOCUMENT
+========================================================================
+Document: DEMO-QC-REPORT-001 | Date: 2027-02-08
+Inspected Lot: 5,200 pieces | Result: PASSED AQL 2.5

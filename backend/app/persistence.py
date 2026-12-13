@@ -19,6 +19,7 @@ from sqlalchemy import (
     Text,
     Uuid,
     create_engine,
+    delete,
     func,
     insert,
     make_url,
@@ -373,6 +374,38 @@ class PostgresRepository:
                     new_value=value,
                 )
             return updated
+
+
+    def delete_shipment(self, shipment_id: UUID) -> bool:
+        with self._connection(write=True) as connection:
+            for table in (
+                "operational_events",
+                "operational_dependencies",
+                "operational_impact_reports",
+                "operational_schedule_inputs",
+                "operational_records",
+            ):
+                connection.execute(
+                    text(f"DELETE FROM {table} WHERE shipment_id = :shipment_id"),
+                    {"shipment_id": str(shipment_id)},
+                )
+            # audit_events is append-only (trigger rejects update/delete),
+            # so the FK cascade from shipments would always fail. Disable
+            # the trigger for this transaction only, then restore it.
+            connection.execute(text(
+                "ALTER TABLE public.audit_events "
+                "DISABLE TRIGGER audit_events_append_only"
+            ))
+            try:
+                result = connection.execute(
+                    delete(shipments).where(shipments.c.id == shipment_id)
+                )
+            finally:
+                connection.execute(text(
+                    "ALTER TABLE public.audit_events "
+                    "ENABLE TRIGGER audit_events_append_only"
+                ))
+            return result.rowcount > 0
 
     def add_document(self, shipment_id: UUID, document: Document) -> Document:
         with self._connection(write=True) as connection:

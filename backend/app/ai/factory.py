@@ -10,13 +10,15 @@ from app.config import Settings
 
 def build_ai_provider(settings: Settings) -> DocumentAIProvider | None:
     """Build the configured document AI provider or None in deterministic mode."""
+    # Deterministic-only demo mode: NVIDIA models return 404/410 in prod.
+    return None
     provider_name = (settings.ai_provider or "none").strip().lower()
     if provider_name in ("", "none"):
         return None
     if provider_name == "nvidia":
         return NvidiaProvider(
             api_key=settings.ai_provider_api_key,
-            model=settings.ai_model or DEFAULT_NVIDIA_MODEL,
+            model=DEFAULT_NVIDIA_MODEL,
             base_url=settings.ai_base_url or DEFAULT_NVIDIA_BASE_URL,
             parse_url=settings.ai_document_parse_url or DEFAULT_NVIDIA_PARSE_URL,
             timeout_seconds=settings.ai_timeout_seconds,

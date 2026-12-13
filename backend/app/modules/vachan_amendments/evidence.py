@@ -200,7 +200,7 @@ def deterministic_obligations(
     proposals: list[Obligation] = []
     locations: dict[str, EvidenceLocation] = {}
     for segment in segments:
-        for match in re.finditer(r"[^.!?\r\n]+[.!?]?", segment.text):
+        for match in re.finditer(r"(?:[^.!?\r\n]|(?<=\d)\.(?=\d))+[.!?]?", segment.text):
             quote = match.group(0).strip()
             if not quote:
                 continue

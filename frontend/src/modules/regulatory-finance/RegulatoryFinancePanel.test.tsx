@@ -44,18 +44,62 @@ const obligation: Obligation = {
   fulfilment_status: 'unverifiable',
 }
 
-function renderPanel(obligations: Obligation[] = []) {
+function renderPanel(obligations: Obligation[] = [], mode: 'all' | 'tithi' | 'exposure' = 'all') {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
   return render(
     <QueryClientProvider client={queryClient}>
-      <RegulatoryFinancePanel shipmentId="shipment-1" obligations={obligations} exposures={[]} />
+      <RegulatoryFinancePanel
+        shipmentId="shipment-1"
+        obligations={obligations}
+        exposures={[]}
+        shipmentCurrency="USD"
+        mode={mode}
+      />
     </QueryClientProvider>,
   )
 }
 
 describe('regulatory and finance workflows', () => {
+  it('keeps the Tithi view separate from Money-at-Risk', () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ items: [] }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })))
+    renderPanel([], 'tithi')
+
+    expect(screen.getByRole('heading', { name: 'Compare statutory obligations by event date' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Review explicit clause terms' })).toBeNull()
+  })
+
+  it('keeps Money-at-Risk separate from the Tithi view', () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ items: [] }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })))
+    renderPanel([], 'exposure')
+
+    expect(screen.getByRole('heading', { name: 'Review explicit clause terms' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Compare statutory obligations by event date' })).toBeNull()
+  })
+
+  it('does not offer a delivery-date obligation as a penalty clause', () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ items: [] }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })))
+    renderPanel([{
+      ...obligation,
+      obligation_type: 'timing',
+      requirement: 'Deliver the goods by 10 June.',
+    }], 'exposure')
+
+    const clauseSelect = screen.getByLabelText('Confirmed buyer clause')
+    expect(clauseSelect.querySelectorAll('option')).toHaveLength(1)
+    expect(screen.getByText(/A delivery date alone is not a priced penalty/)).toBeTruthy()
+  })
+
   it('only submits a rule approval after source verification and an effective date are provided', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
@@ -132,6 +176,7 @@ describe('regulatory and finance workflows', () => {
     await user.selectOptions(screen.getByLabelText('Confirmed buyer clause'), 'obligation-1')
     await user.type(screen.getByLabelText('Rate (% per day)'), '1')
     await user.type(screen.getByLabelText('Delay days'), '4')
+    await user.type(screen.getByLabelText('Maximum percentage of selected base (optional)'), '10')
     await user.click(screen.getByRole('button', { name: 'Calculate from reviewed terms' }))
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
@@ -146,6 +191,7 @@ describe('regulatory and finance workflows', () => {
             currency: 'USD',
             reviewer_id: 'reviewer-1',
             grace_period_days: 0,
+            cap_percent_of_base: '10',
             base: 'contract_value',
             rate_percent_per_day: '1',
           },

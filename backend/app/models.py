@@ -277,12 +277,18 @@ class PenaltyTerms(BaseModel):
     shortfall_quantity: Decimal | None = Field(default=None, ge=0)
     grace_period_days: int = Field(default=0, ge=0)
     cap_amount: Decimal | None = Field(default=None, ge=0)
+    cap_percent_of_base: Decimal | None = Field(default=None, ge=0)
     tiers: list[PenaltyTier] = Field(default_factory=list)
     reviewer_id: str = Field(min_length=1)
     reviewer_note: str | None = None
 
     @model_validator(mode="after")
     def terms_match_penalty_type(self):
+        if self.cap_percent_of_base is not None and self.penalty_type not in {
+            "daily_percentage",
+            "tiered_daily_percentage",
+        }:
+            raise ValueError("A percentage-of-base cap requires a percentage penalty with a selected base")
         if self.penalty_type == "daily_percentage":
             if self.rate_percent_per_day is None or self.base is None:
                 raise ValueError("Daily percentage penalties require a rate and value base")

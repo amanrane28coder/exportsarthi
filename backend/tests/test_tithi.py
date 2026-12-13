@@ -77,3 +77,14 @@ def test_expired_rule_is_reported_in_replay():
     rule = synthetic_rule()
     replay = replay_rules([rule], shipment(), date(2026, 12, 31), date(2027, 1, 1))
     assert replay["changes"][0]["change"] == "expired"
+
+
+def test_empty_catalogue_is_not_reported_as_no_rule_changes():
+    current_shipment = shipment()
+    findings, applicable = tithi_findings([], current_shipment, date(2026, 2, 1))
+    replay = replay_rules([], current_shipment, date(2026, 1, 1), date(2026, 2, 1))
+
+    assert findings[0].code == "TITHI_CATALOGUE_UNAVAILABLE"
+    assert applicable == []
+    assert replay["catalogue_status"] == "unavailable"
+    assert replay["changes"] == []

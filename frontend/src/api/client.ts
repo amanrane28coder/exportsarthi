@@ -160,6 +160,8 @@ export type FeasibilityResult = {
 export type RuleReplay = {
   from_date: string
   to_date: string
+  catalogue_status?: 'available' | 'unavailable'
+  catalogue_message?: string | null
   event_type?: string
   changes: Array<{
     rule_id: string
@@ -209,6 +211,7 @@ export type PenaltyTerms = {
   shortfall_quantity?: string
   grace_period_days?: number
   cap_amount?: string
+  cap_percent_of_base?: string
   tiers?: PenaltyTier[]
   reviewer_id: string
   reviewer_note?: string
@@ -585,7 +588,7 @@ export const api = {
     request<ExtractionResult>(
       `/shipments/${encodeURIComponent(shipmentId)}/documents/${encodeURIComponent(documentId)}/extract`,
       { method: 'POST' },
-      30000,
+      120000,
     ),
   resolveAmendment: (
     shipmentId: string,

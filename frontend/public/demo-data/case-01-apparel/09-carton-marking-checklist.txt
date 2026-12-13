@@ -1,0 +1,5 @@
+SYNTHETIC DEMONSTRATION DATA — NOT A REAL TRADE DOCUMENT
+========================================================================
+Document: DEMO-CARTON-MARKING-001 | Date: 2027-02-11
+Cartons Verified: 102 of 104 expected cartons marked with DEMO-PO-2027-001 and Origin: INDIA.
+Remaining: 2 cartons (100 pcs) pending cartonisation completion.

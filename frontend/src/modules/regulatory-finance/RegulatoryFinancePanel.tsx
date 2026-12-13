@@ -17,6 +17,9 @@ type Props = {
   shipmentId: string
   obligations: Obligation[]
   exposures: Exposure[]
+  shipmentCurrency?: string
+  shipmentHsCode?: string | null
+  mode?: 'all' | 'tithi' | 'exposure'
 }
 
 const initialNotification: NotificationImportRequest = {
@@ -48,6 +51,12 @@ function splitList(value: string) {
   return value.split(',').map((item) => item.trim()).filter(Boolean)
 }
 
+function hasPenaltyLanguage(obligation: Obligation) {
+  return /\b(?:penalt(?:y|ies)|liquidated damages|late fee|late charge|deduction)\b/i.test(
+    `${obligation.requirement} ${obligation.source?.quoted_text ?? ''}`,
+  )
+}
+
 function ReplayDetails({ replay }: { replay: RuleReplay }) {
   return (
     <div className="replay-result" aria-live="polite">
@@ -71,14 +80,25 @@ function ReplayDetails({ replay }: { replay: RuleReplay }) {
             </p>
           ))}
         </article>
-      )) : <p className="muted">The backend reported no rule applicability changes.</p>}
+      )) : <p className="muted">
+        {replay.catalogue_status === 'unavailable'
+          ? replay.catalogue_message
+          : 'The backend reported no rule applicability changes.'}
+      </p>}
       {replay.evaluation_before && <p>Evaluation before: {replay.evaluation_before.verdict.replaceAll('_', ' ')}</p>}
       {replay.evaluation_after && <p>Evaluation after: {replay.evaluation_after.verdict.replaceAll('_', ' ')}</p>}
     </div>
   )
 }
 
-export default function RegulatoryFinancePanel({ shipmentId, obligations, exposures }: Props) {
+export default function RegulatoryFinancePanel({
+  shipmentId,
+  obligations,
+  exposures,
+  shipmentCurrency,
+  shipmentHsCode,
+  mode = 'all',
+}: Props) {
   const queryClient = useQueryClient()
   const [reviewerId, setReviewerId] = useState('')
   const [notification, setNotification] = useState(initialNotification)
@@ -86,11 +106,19 @@ export default function RegulatoryFinancePanel({ shipmentId, obligations, exposu
   const [versionLinks, setVersionLinks] = useState({ previous: '', supersedes: '' })
   const [ruleDates, setRuleDates] = useState<Record<string, string>>({})
   const [ruleSourceVerified, setRuleSourceVerified] = useState<Record<string, boolean>>({})
-  const [replayDates, setReplayDates] = useState({ from: '', to: '', eventType: 'shipment' })
+  const [replayDates, setReplayDates] = useState(() => {
+    const today = new Date()
+    const from = new Date(today.getTime() - 30 * 24 * 60 * 60 * 1000)
+    return {
+      from: from.toISOString().slice(0, 10),
+      to: today.toISOString().slice(0, 10),
+      eventType: 'shipment',
+    }
+  })
   const [penalty, setPenalty] = useState({
     obligationId: '',
     type: 'daily_percentage' as PenaltyTerms['penalty_type'],
-    currency: 'USD',
+    currency: shipmentCurrency ?? '',
     base: 'contract_value' as NonNullable<PenaltyTerms['base']>,
     rate: '',
     amount: '',
@@ -99,6 +127,7 @@ export default function RegulatoryFinancePanel({ shipmentId, obligations, exposu
     delay: '',
     grace: '0',
     cap: '',
+    capPercent: '',
     reviewerNote: '',
   })
   const [incentive, setIncentive] = useState<IncentiveCalculationRequest>({
@@ -195,6 +224,7 @@ export default function RegulatoryFinancePanel({ shipmentId, obligations, exposu
       reviewer_note: penalty.reviewerNote || undefined,
       grace_period_days: Number(penalty.grace),
       cap_amount: penalty.cap || undefined,
+      cap_percent_of_base: penalty.capPercent || undefined,
     }
     if (penalty.type === 'daily_percentage' || penalty.type === 'tiered_daily_percentage') {
       terms.base = penalty.base
@@ -214,10 +244,12 @@ export default function RegulatoryFinancePanel({ shipmentId, obligations, exposu
   }
 
   const confirmedObligations = obligations.filter((item) => item.confirmation_status === 'confirmed')
+  const confirmedPenaltyObligations = confirmedObligations.filter(hasPenaltyLanguage)
   const displayedExposures = [...exposures].reverse()
 
   return (
     <section className="detail-grid regulatory-finance-module" aria-label="Regulatory and financial intelligence">
+      {mode !== 'exposure' && <>
       <article className="detail-panel" id="tithi">
         <p className="eyebrow">Tithi · Effective-dated rule replay</p>
         <h2>Compare statutory obligations by event date</h2>
@@ -319,7 +351,9 @@ export default function RegulatoryFinancePanel({ shipmentId, obligations, exposu
           {importRule.isSuccess && <p role="status">Notification registered as proposed; human source verification is still required.</p>}
         </details>
       </article>
+      </>}
 
+      {mode !== 'tithi' && <>
       <article className="detail-panel" id="exposure">
         <p className="eyebrow">Money-at-Risk · Buyer penalties</p>
         <h2>Review explicit clause terms</h2>
@@ -337,13 +371,16 @@ export default function RegulatoryFinancePanel({ shipmentId, obligations, exposu
         <form className="module-form" onSubmit={submitPenalty}>
           <label>Confirmed buyer clause<select value={penalty.obligationId} onChange={(event) => setPenalty((current) => ({ ...current, obligationId: event.target.value }))} required>
             <option value="">Select a confirmed clause</option>
-            {confirmedObligations.map((obligation) => <option key={obligation.id} value={obligation.id}>{obligation.requirement}</option>)}
+            {confirmedPenaltyObligations.map((obligation) => <option key={obligation.id} value={obligation.id}>{obligation.requirement}</option>)}
           </select></label>
           <div className="form-grid">
             <label>Penalty structure<select value={penalty.type} onChange={(event) => setPenalty((current) => ({ ...current, type: event.target.value as PenaltyTerms['penalty_type'] }))}>
               <option value="daily_percentage">Daily percentage</option><option value="fixed">Fixed</option><option value="tiered_daily_percentage">Tiered daily percentage</option><option value="quantity_shortfall">Quantity shortfall</option><option value="documentary">Documentary</option>
             </select></label>
-            <label>Currency<input maxLength={3} value={penalty.currency} onChange={(event) => setPenalty((current) => ({ ...current, currency: event.target.value }))} required /></label>
+            <label>
+              Currency{shipmentCurrency ? ` (shipment: ${shipmentCurrency})` : ''}
+              <input maxLength={3} value={penalty.currency} onChange={(event) => setPenalty((current) => ({ ...current, currency: event.target.value }))} required />
+            </label>
             {(penalty.type === 'daily_percentage' || penalty.type === 'tiered_daily_percentage') && (
               <>
                 <label>Calculation base<select value={penalty.base} onChange={(event) => setPenalty((current) => ({ ...current, base: event.target.value as typeof current.base }))}><option value="contract_value">Contract value</option><option value="shipment_value">Shipment value</option></select></label>
@@ -360,11 +397,16 @@ export default function RegulatoryFinancePanel({ shipmentId, obligations, exposu
               </>
             )}
             <label>Maximum cap (optional)<input inputMode="decimal" value={penalty.cap} onChange={(event) => setPenalty((current) => ({ ...current, cap: event.target.value }))} /></label>
+            {(penalty.type === 'daily_percentage' || penalty.type === 'tiered_daily_percentage') && (
+              <label>Maximum percentage of selected base (optional)<input inputMode="decimal" value={penalty.capPercent} onChange={(event) => setPenalty((current) => ({ ...current, capPercent: event.target.value }))} /></label>
+            )}
             <label className="span-two">Reviewer note<input value={penalty.reviewerNote} onChange={(event) => setPenalty((current) => ({ ...current, reviewerNote: event.target.value }))} /></label>
           </div>
-          {confirmedObligations.length ? (
+          {confirmedPenaltyObligations.length ? (
             <button type="submit" disabled={createPenalty.isPending || !reviewerId.trim()}>{createPenalty.isPending ? 'Recording…' : 'Calculate from reviewed terms'}</button>
-          ) : <p className="muted">Confirm a buyer clause before pricing an exposure.</p>}
+          ) : confirmedObligations.length ? (
+            <p className="muted">No confirmed penalty clause is available. A delivery date alone is not a priced penalty; Vachan must identify and a reviewer must confirm the explicit penalty terms first.</p>
+          ) : <p className="muted">Confirm a buyer penalty clause before pricing an exposure.</p>}
         </form>
         {createPenalty.isError && <p className="inline-error" role="alert">{createPenalty.error.message}</p>}
       </article>
@@ -374,7 +416,16 @@ export default function RegulatoryFinancePanel({ shipmentId, obligations, exposu
         <h2>Check a source-backed schedule</h2>
         {schedules.isPending && <p role="status">Loading incentive schedules…</p>}
         {schedules.isError && <p className="inline-error" role="alert">{schedules.error.message}</p>}
-        {schedules.data?.items?.map((schedule) => (
+        {schedules.data?.items
+          ?.filter(
+            (schedule) =>
+              !schedule.hs_code_scope.length ||
+              (shipmentHsCode != null &&
+                schedule.hs_code_scope.some((scope) =>
+                  shipmentHsCode.toLowerCase().startsWith(scope.toLowerCase()),
+                )),
+          )
+          .map((schedule) => (
           <div className="amendment-card" key={schedule.id}>
             <strong>{schedule.scheme} · {schedule.review_status} / {schedule.source_status}</strong>
             <p>{schedule.notification_reference}</p>
@@ -388,6 +439,21 @@ export default function RegulatoryFinancePanel({ shipmentId, obligations, exposu
           </div>
         ))}
         {schedules.isSuccess && !schedules.data.items?.length && <p className="muted">No incentive schedules are registered.</p>}
+        {schedules.isSuccess &&
+          schedules.data.items?.length > 0 &&
+          !schedules.data.items.some(
+            (schedule) =>
+              !schedule.hs_code_scope.length ||
+              (shipmentHsCode != null &&
+                schedule.hs_code_scope.some((scope) =>
+                  shipmentHsCode.toLowerCase().startsWith(scope.toLowerCase()),
+                )),
+          ) && (
+            <p className="muted">
+              No registered incentive schedule matches this shipment HS code
+              {shipmentHsCode ? ` ${shipmentHsCode}` : ''}. Non-matching schedules are not shown.
+            </p>
+          )}
         {reviewSchedule.isError && <p className="inline-error" role="alert">{reviewSchedule.error.message}</p>}
         <form className="module-form" onSubmit={(event) => {
           event.preventDefault()
@@ -412,6 +478,7 @@ export default function RegulatoryFinancePanel({ shipmentId, obligations, exposu
         </form>
         {calculateIncentive.isError && <p className="inline-error" role="alert">{calculateIncentive.error.message}</p>}
       </article>
+      </>}
     </section>
   )
 }

@@ -161,6 +161,18 @@ def calculate_incentive(
         }
 
     candidates = [value for value in (percentage_amount, unit_capped_amount) if value is not None]
+    if not candidates:
+        return {
+            **base,
+            "status": "unverified_incentive",
+            "amount": None,
+            "currency": "INR",
+            "schedule_id": schedule.id,
+            "source_url": str(schedule.source_url),
+            "notification_reference": schedule.notification_reference,
+            "source_verified_on": schedule.verified_on.isoformat(),
+            "reason": "The schedule has neither a rate percentage nor a per-unit cap to price.",
+        }
     amount = min(candidates).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     formula_parts = []
     if schedule.rate_percent is not None:
