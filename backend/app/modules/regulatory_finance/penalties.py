@@ -1,13 +1,10 @@
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from app.models import PenaltyTerms
 
 
 def _decimal_text(value: Decimal) -> str:
-    rendered = format(value, "f")
-    if "." not in rendered:
-        return f"{rendered}.00"
-    return rendered
+    return format(value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP), "f")
 
 
 def _daily_amount(

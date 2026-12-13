@@ -54,6 +54,8 @@ def plan_feasibility(plan: FeasibilityPlanInput) -> dict:
                     "name": task.name,
                     "duration_days": task.duration_days,
                     "provenance": task.provenance,
+                    "earliest_start": None,
+                    "earliest_finish": None,
                     "latest_start": None,
                     "latest_finish": None,
                     "slack_days": None,

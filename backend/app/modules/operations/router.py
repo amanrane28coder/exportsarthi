@@ -19,7 +19,10 @@ def build_router(repository) -> APIRouter:
     def refresh_operational_feasibility(shipment_id: UUID):
         plan = active_store.get_plan(shipment_id)
         if plan is None:
-            result = {
+            # No operations schedule configured yet. Keep any feasibility
+            # already stored (e.g. from the manual plan) instead of wiping
+            # it to an empty unverifiable result on every record change.
+            return repository.get_feasibility(shipment_id) or {
                 "status": "unverifiable",
                 "milestones": [],
                 "dependencies": [],
