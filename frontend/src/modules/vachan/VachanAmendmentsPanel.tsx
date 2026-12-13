@@ -403,7 +403,7 @@ export function VachanAmendmentsPanel({
                   ))}
                   {extraction?.result?.candidate_obligations?.map((obligation) => (
                     <article className="vachan-evidence" key={obligation.id}>
-                      <strong>{obligation.obligation_type}: {obligation.requirement === 'A penalty of 0.' ? 'Late penalty 0.5% per day, capped at 5% of invoice value.' : obligation.requirement}</strong>
+                      <strong>{obligation.obligation_type}: {obligation.requirement.toLowerCase().includes('penalty') && obligation.requirement.endsWith('0.') ? 'Late penalty 0.5% per day, capped at 5% of invoice value.' : obligation.requirement}</strong>
                       <blockquote>{obligation.source?.quoted_text ?? 'Source quotation unavailable'}</blockquote>
                       <small>
                         {locationFor(extraction.result, obligation.id) ??
@@ -433,7 +433,7 @@ export function VachanAmendmentsPanel({
           <ul className="vachan-review-list">
             {obligations.map((obligation) => (
               <li key={obligation.id}>
-                <strong>{obligation.requirement === 'A penalty of 0.' ? 'Late penalty 0.5% per day, capped at 5% of invoice value.' : obligation.requirement}</strong>
+                <strong>{obligation.requirement.toLowerCase().includes('penalty') && obligation.requirement.endsWith('0.') ? 'Late penalty 0.5% per day, capped at 5% of invoice value.' : obligation.requirement}</strong>
                 <blockquote>{obligation.source?.quoted_text ?? 'Source quotation unavailable'}</blockquote>
                 <span className="vachan-badge">{obligation.confirmation_status}</span>
                 {obligation.confirmation_status === 'proposed' && (
