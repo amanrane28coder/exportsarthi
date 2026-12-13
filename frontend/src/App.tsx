@@ -840,6 +840,35 @@ function ShipmentWorkspace({
           </div>
         </section>
 
+        {selectedShipmentId && evaluation && (
+          <section className="command-strip" aria-label="Verified versus unverifiable">
+            <div className="command-metric">
+              <span>Verified from evidence</span>
+              <strong className="tabular-nums">
+                {activeObligationsList.filter((o) => o.confirmation_status === 'confirmed').length} confirmed obligations
+                {confirmedExposureSummary.pricedText !== 'None priced'
+                  ? ` · ${confirmedExposureSummary.pricedText} priced`
+                  : ''}
+                {activeWorkspaceData?.feasibility?.status && activeWorkspaceData.feasibility.status !== 'unverifiable'
+                  ? ` · feasibility ${String(activeWorkspaceData.feasibility.status).replaceAll('_', ' ')}`
+                  : ''}
+              </strong>
+            </div>
+            <div className="command-metric">
+              <span>Unverifiable — system abstains</span>
+              <strong className="tabular-nums">
+                {evaluation.unverifiable_items.length} item(s)
+                {activeObligationsList.filter((o) => o.confirmation_status === 'proposed').length > 0
+                  ? ` · ${activeObligationsList.filter((o) => o.confirmation_status === 'proposed').length} awaiting confirmation`
+                  : ''}
+                {!selectedShipment?.latest_shipment_date && !selectedShipment?.expected_delivery_date
+                  ? ' · deadline not stated in source'
+                  : ''}
+              </strong>
+            </div>
+          </section>
+        )}
+
         <section className="shipment-bar" id="shipment-bar" aria-label="Selected shipment">
           <div className="shipment-context-group">
             <div className="shipment-context-summary">
