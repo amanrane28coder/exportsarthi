@@ -16,7 +16,7 @@ def build_ai_provider(settings: Settings) -> DocumentAIProvider | None:
     if provider_name == "nvidia":
         return NvidiaProvider(
             api_key=settings.ai_provider_api_key,
-            model=settings.ai_model or DEFAULT_NVIDIA_MODEL,
+            model=(settings.ai_model if settings.ai_model and 'nemotron-3' not in settings.ai_model else DEFAULT_NVIDIA_MODEL),
             base_url=settings.ai_base_url or DEFAULT_NVIDIA_BASE_URL,
             parse_url=settings.ai_document_parse_url or DEFAULT_NVIDIA_PARSE_URL,
             timeout_seconds=settings.ai_timeout_seconds,
