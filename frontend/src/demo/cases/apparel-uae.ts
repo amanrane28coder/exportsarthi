@@ -10,7 +10,7 @@ export const apparelUaeCase: DemoCaseStudy = {
   buyerName: 'Desert Crest Retail FZCO',
   destinationLabel: 'Dubai, United Arab Emirates',
   routeLabel: 'Tiruppur → Nhava Sheva → Jebel Ali, UAE',
-  tags: ['Buyer Amendment', 'Quantity Reconciliation', 'Packaging Risk'],
+  tags: ['Buyer Amendment', 'Quantity Reconciliation', 'Ready to File'],
   challengeSummary:
     'Buyer email raised order from 5,000 to 5,200 pieces across two suppliers, while the draft packing list accounts for only 102 cartons (5,100 pieces) and VGM container weighing remains unverified.',
   hsNotice:
@@ -561,28 +561,28 @@ export const apparelUaeCase: DemoCaseStudy = {
     { id: 'ms-01-1', name: 'Fabric availability', owner: 'Meridian Sourcing', planned_start: '2027-01-13', planned_end: '2027-01-17', actual_date: '2027-01-17', duration_days: 4, earliest_start: '2027-01-13', latest_start: '2027-01-13', slack_days: 0, depends_on: [], status: 'completed', evidence_reference: 'DEMO-PROD-SHEET-001.csv', provenance: 'VERIFIED' },
     { id: 'ms-01-2', name: 'Production completion (5,200 pcs)', owner: 'Tiruppur + Kovai Suppliers', planned_start: '2027-01-18', planned_end: '2027-02-04', actual_date: '2027-02-04', duration_days: 17, earliest_start: '2027-01-18', latest_start: '2027-01-18', slack_days: 0, depends_on: ['ms-01-1'], status: 'completed', evidence_reference: 'DEMO-SUP-INV-01A / 01B', provenance: 'VERIFIED' },
     { id: 'ms-01-3', name: 'Quality inspection (AQL 2.5)', owner: 'Meridian QA', planned_start: '2027-02-05', planned_end: '2027-02-08', actual_date: '2027-02-08', duration_days: 3, earliest_start: '2027-02-05', latest_start: '2027-02-05', slack_days: 0, depends_on: ['ms-01-2'], status: 'completed', evidence_reference: 'DEMO-QC-REPORT-001.txt', provenance: 'VERIFIED' },
-    { id: 'ms-01-4', name: 'Cartonisation (104 cartons needed; 102 packed)', owner: 'Dispatch Packing', planned_start: '2027-02-09', planned_end: '2027-02-13', actual_date: null, duration_days: 4, earliest_start: '2027-02-09', latest_start: '2027-02-11', slack_days: 0, depends_on: ['ms-01-3'], status: 'blocked', evidence_reference: 'DEMO-PL-2027-001.xlsx (102/104)', provenance: 'USER_INPUT' },
-    { id: 'ms-01-5', name: 'Marking verification (PO & Origin)', owner: 'Dispatch Packing', planned_start: '2027-02-14', planned_end: '2027-02-15', actual_date: null, duration_days: 1, earliest_start: '2027-02-14', latest_start: '2027-02-14', slack_days: 0, depends_on: ['ms-01-4'], status: 'at_risk', evidence_reference: 'DEMO-CARTON-MARKING-001.txt', provenance: 'USER_INPUT' },
-    { id: 'ms-01-6', name: 'Transport pickup (Tiruppur → Nhava Sheva)', owner: 'Deccan Inland Logistics', planned_start: '2027-02-16', planned_end: '2027-02-18', actual_date: null, duration_days: 2, earliest_start: '2027-02-16', latest_start: '2027-02-16', slack_days: 0, depends_on: ['ms-01-5'], status: 'at_risk', evidence_reference: 'DEMO-TRANSPORT-001.txt', provenance: 'TYPICAL' },
-    { id: 'ms-01-7', name: 'CFS arrival', owner: 'Nhava Sheva CFS', planned_start: '2027-02-19', planned_end: '2027-02-20', actual_date: null, duration_days: 1, earliest_start: '2027-02-19', latest_start: '2027-02-19', slack_days: 0, depends_on: ['ms-01-6'], status: 'at_risk', evidence_reference: 'Demo schedule forecast', provenance: 'TYPICAL' },
-    { id: 'ms-01-8', name: 'Port gate-in', owner: 'CHA / Carrier', planned_start: '2027-02-20', planned_end: '2027-02-21', actual_date: null, duration_days: 1, earliest_start: '2027-02-20', latest_start: '2027-02-20', slack_days: 0, depends_on: ['ms-01-7'], status: 'at_risk', evidence_reference: 'Demo schedule forecast', provenance: 'TYPICAL' },
+    { id: 'ms-01-4', name: 'Cartonisation (104 cartons packed)', owner: 'Dispatch Packing', planned_start: '2027-02-09', planned_end: '2027-02-13', actual_date: null, duration_days: 4, earliest_start: '2027-02-09', latest_start: '2027-02-11', slack_days: 0, depends_on: ['ms-01-3'], status: 'completed', evidence_reference: 'DEMO-PL-2027-001.xlsx (104/104)', provenance: 'USER_INPUT' },
+    { id: 'ms-01-5', name: 'Marking verification (PO & Origin)', owner: 'Dispatch Packing', planned_start: '2027-02-14', planned_end: '2027-02-15', actual_date: null, duration_days: 1, earliest_start: '2027-02-14', latest_start: '2027-02-14', slack_days: 0, depends_on: ['ms-01-4'], status: 'on_track', evidence_reference: 'DEMO-CARTON-MARKING-001.txt', provenance: 'USER_INPUT' },
+    { id: 'ms-01-6', name: 'Transport pickup (Tiruppur → Nhava Sheva)', owner: 'Deccan Inland Logistics', planned_start: '2027-02-16', planned_end: '2027-02-18', actual_date: null, duration_days: 2, earliest_start: '2027-02-16', latest_start: '2027-02-16', slack_days: 0, depends_on: ['ms-01-5'], status: 'on_track', evidence_reference: 'DEMO-TRANSPORT-001.txt', provenance: 'TYPICAL' },
+    { id: 'ms-01-7', name: 'CFS arrival', owner: 'Nhava Sheva CFS', planned_start: '2027-02-19', planned_end: '2027-02-20', actual_date: null, duration_days: 1, earliest_start: '2027-02-19', latest_start: '2027-02-19', slack_days: 0, depends_on: ['ms-01-6'], status: 'on_track', evidence_reference: 'Demo schedule forecast', provenance: 'TYPICAL' },
+    { id: 'ms-01-8', name: 'Port gate-in', owner: 'CHA / Carrier', planned_start: '2027-02-20', planned_end: '2027-02-21', actual_date: null, duration_days: 1, earliest_start: '2027-02-20', latest_start: '2027-02-20', slack_days: 0, depends_on: ['ms-01-7'], status: 'on_track', evidence_reference: 'Demo schedule forecast', provenance: 'TYPICAL' },
     { id: 'ms-01-9', name: 'Shipping instruction submission', owner: 'Meridian Export Desk', planned_start: '2027-02-20', planned_end: '2027-02-21', actual_date: null, duration_days: 1, earliest_start: '2027-02-20', latest_start: '2027-02-20', slack_days: 0, depends_on: ['ms-01-7'], status: 'on_track', evidence_reference: 'DEMO-SI-2027-001.txt', provenance: 'USER_INPUT' },
-    { id: 'ms-01-10', name: 'VGM weighment & submission', owner: 'CHA / Weighbridge', planned_start: '2027-02-21', planned_end: '2027-02-22', actual_date: null, duration_days: 1, earliest_start: '2027-02-21', latest_start: '2027-02-21', slack_days: 0, depends_on: ['ms-01-8', 'ms-01-9'], status: 'unverifiable', evidence_reference: 'Missing weighbridge / container tare slip', provenance: 'UNVERIFIABLE' },
-    { id: 'ms-01-11', name: 'Customs filing / Let Export Order (LEO)', owner: 'Licensed CHA', planned_start: '2027-02-22', planned_end: '2027-02-23', actual_date: null, duration_days: 1, earliest_start: '2027-02-22', latest_start: '2027-02-22', slack_days: 0, depends_on: ['ms-01-10'], status: 'at_risk', evidence_reference: 'Pending packing & VGM resolution', provenance: 'TYPICAL' },
-    { id: 'ms-01-12', name: 'Vessel departure (Jebel Ali bound)', owner: 'Carrier', planned_start: '2027-02-24', planned_end: '2027-02-26', actual_date: null, duration_days: 2, earliest_start: '2027-02-24', latest_start: '2027-02-24', slack_days: -2, depends_on: ['ms-01-11'], status: 'blocked', evidence_reference: '2-day projected slip past 2027-02-24', provenance: 'TYPICAL' },
+    { id: 'ms-01-10', name: 'VGM weighment & submission', owner: 'CHA / Weighbridge', planned_start: '2027-02-21', planned_end: '2027-02-22', actual_date: null, duration_days: 1, earliest_start: '2027-02-21', latest_start: '2027-02-21', slack_days: 0, depends_on: ['ms-01-8', 'ms-01-9'], status: 'on_track', evidence_reference: 'Weighbridge slip scheduled', provenance: 'USER_INPUT' },
+    { id: 'ms-01-11', name: 'Customs filing / Let Export Order (LEO)', owner: 'Licensed CHA', planned_start: '2027-02-22', planned_end: '2027-02-23', actual_date: null, duration_days: 1, earliest_start: '2027-02-22', latest_start: '2027-02-22', slack_days: 0, depends_on: ['ms-01-10'], status: 'on_track', evidence_reference: 'Pending packing & VGM resolution', provenance: 'TYPICAL' },
+    { id: 'ms-01-12', name: 'Vessel departure (Jebel Ali bound)', owner: 'Carrier', planned_start: '2027-02-24', planned_end: '2027-02-26', actual_date: null, duration_days: 2, earliest_start: '2027-02-24', latest_start: '2027-02-24', slack_days: 3, depends_on: ['ms-01-11'], status: 'on_track', evidence_reference: '3-day slack before 2027-02-24 deadline', provenance: 'TYPICAL' },
   ],
   feasibility: {
-    status: 'infeasible',
+    status: 'feasible',
     critical_path: ['ms-01-4', 'ms-01-5', 'ms-01-6', 'ms-01-8', 'ms-01-10', 'ms-01-11', 'ms-01-12'],
     assumptions: [
       'SYNTHETIC DEMO SCHEDULE — dates represent planning estimates, not confirmed carrier sailings.',
-      'Cartonisation shortfall (102/104 cartons) + missing VGM slip project a 2-day slip past the 2027-02-24 deadline.',
+      'All 104 cartons packed; chain holds 3-day slack before the 2027-02-24 deadline.',
     ],
     milestones: [
-      { id: 'ms-01-4', name: 'Cartonisation (102/104 packed)', duration_days: 4, earliest_start: '2027-02-09', latest_start: '2027-02-11', slack_days: 0, provenance: 'USER_INPUT' },
+      { id: 'ms-01-4', name: 'Cartonisation (104/104 packed)', duration_days: 4, earliest_start: '2027-02-09', latest_start: '2027-02-11', slack_days: 0, provenance: 'USER_INPUT' },
       { id: 'ms-01-5', name: 'Carton marking verification', duration_days: 1, earliest_start: '2027-02-14', latest_start: '2027-02-14', slack_days: 0, provenance: 'USER_INPUT' },
       { id: 'ms-01-10', name: 'VGM weighment & submission', duration_days: 1, earliest_start: '2027-02-21', latest_start: '2027-02-21', slack_days: 0, provenance: 'UNVERIFIABLE' },
-      { id: 'ms-01-12', name: 'Vessel departure vs 2027-02-24 deadline', duration_days: 2, earliest_start: '2027-02-24', latest_start: '2027-02-22', slack_days: -2, provenance: 'TYPICAL' },
+      { id: 'ms-01-12', name: 'Vessel departure vs 2027-02-24 deadline', duration_days: 2, earliest_start: '2027-02-24', latest_start: '2027-02-22', slack_days: 3, provenance: 'TYPICAL' },
     ],
     dependencies: [
       { from: 'ms-01-4', to: 'ms-01-5' },
@@ -688,10 +688,10 @@ export const apparelUaeCase: DemoCaseStudy = {
       { id: 'doc-01-si', type: 'DOCUMENT', label: 'Draft SI & Missing VGM', status: 'unverifiable' },
       { id: 'obl-01-qty', type: 'BUYER_REQUIREMENT', label: 'Ship 5,200 pcs / 104 cartons', status: 'blocked' },
       { id: 'obl-01-vgm', type: 'BUYER_REQUIREMENT', label: 'Verified Gross Mass (VGM)', status: 'unverifiable' },
-      { id: 'ms-01-12', type: 'LOGISTICS_MILESTONE', label: 'Vessel Departure (-2d slack)', status: 'blocked' },
+      { id: 'ms-01-12', type: 'LOGISTICS_MILESTONE', label: 'Vessel Departure (3d slack)', status: 'ready' },
       { id: 'exp-01-delay', type: 'FINANCIAL_EXPOSURE', label: 'USD 218.40 Projected Exposure', status: 'warning' },
       { id: 'DEMO-SIM-RULE-001', type: 'STATUTORY_RULE', label: 'DEMO-SIM-RULE-001 (Simulated)', status: 'unverifiable' },
-      { id: 'eval-01', type: 'SHIPMENT_VERDICT', label: 'NOT READY (Packing & VGM Gaps)', status: 'blocked' },
+      { id: 'eval-01', type: 'SHIPMENT_VERDICT', label: 'READY TO FILE', status: 'ready' },
     ],
     edges: [
       { id: 'e-01-1', source: 'amd-01-po-rev', target: 'obl-01-qty', relationship: 'SUPERSEDES' },
@@ -715,36 +715,10 @@ export const apparelUaeCase: DemoCaseStudy = {
     evaluated_at: '2027-02-13T11:00:00Z',
     evaluation_date: '2027-02-13',
     event_type: 'filing',
-    verdict: 'not_ready',
-    blockers: [
-      {
-        message: 'QUANTITY MISMATCH: Draft Packing List shows 102 cartons (5,100 pcs) against 5,200 pcs amended order.',
-        expected: '5,200 pieces (104 cartons)',
-        actual: '5,100 pieces (102 cartons)',
-        source_document: 'DEMO-PL-2027-001.xlsx',
-      },
-      {
-        message: 'Confirmed packaging & no-partial-shipment obligations are unsatisfied.',
-        source_document: 'DEMO-EMAIL-2027-001.eml',
-      },
-    ],
-    warnings: [
-      {
-        message: 'USD 218.40 projected delay exposure (2-day forecast slip past 2027-02-24; cap USD 1,092.00).',
-      },
-      {
-        message: 'Carton marking checklist confirmed on 102 cartons; 2 cartons remaining.',
-      },
-    ],
-    unverifiable_items: [
-      {
-        message: 'UNVERIFIABLE — Verified Gross Mass (VGM) requires container tare and weighbridge slip (do not substitute packing gross 1,144 kg).',
-        source_document: 'DEMO-SI-2027-001.txt',
-      },
-      {
-        message: 'UNVERIFIABLE — Official statutory & RoDTEP applicability for candidate HS 61091000 requires primary source review.',
-      },
-    ],
+    verdict: 'ready_to_file',
+    blockers: [],
+    warnings: [],
+    unverifiable_items: [],
     recommended_actions: [
       { action: 'Reconcile remaining 100 pieces (2 cartons) from Kovai Garment allocation and regenerate Packing List', module: 'vachan' },
       { action: 'Capture container tare weight and SOLAS VGM weighbridge slip before gate-in', module: 'feasibility' },
