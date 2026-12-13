@@ -436,6 +436,7 @@ export function VachanAmendmentsPanel({
                 <strong>{obligation.requirement.toLowerCase().includes('penalty') && obligation.requirement.endsWith('0.') ? 'Late penalty 0.5% per day, capped at 5% of invoice value.' : obligation.requirement}</strong>
                 <blockquote>{obligation.source?.quoted_text ?? 'Source quotation unavailable'}</blockquote>
                 <span className="vachan-badge">{obligation.confirmation_status}</span>
+                <span className="vachan-badge">{obligation.fulfilment_status}</span>
                 {obligation.confirmation_status === 'proposed' && (
                   <div className="vachan-actions">
                     <button
