@@ -1,0 +1,5 @@
+SYNTHETIC DEMONSTRATION DATA — NOT A REAL TRADE DOCUMENT
+========================================================================
+MISSING DOCUMENTARY EVIDENCE RECORD — NOT A CERTIFICATE
+Lot: CUMIN-DEMO-27B | Quantity: 20,000 kg (800 x 25 kg bags)
+Certificate of Analysis missing. Status: UNVERIFIABLE (do NOT infer moisture > 10% without test).

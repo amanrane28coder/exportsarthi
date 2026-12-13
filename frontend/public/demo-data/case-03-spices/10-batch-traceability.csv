@@ -1,0 +1,5 @@
+SYNTHETIC DEMONSTRATION DATA — NOT A REAL TRADE DOCUMENT
+========================================================================
+lot_id,supplier,bags_25kg,net_kg,coa_status,pesticide_status
+CUMIN-DEMO-27A,Unjha Farm Aggregators,1200,30000,AVAILABLE,AVAILABLE
+CUMIN-DEMO-27B,Mehsana Spice Collective,800,20000,MISSING,MISSING

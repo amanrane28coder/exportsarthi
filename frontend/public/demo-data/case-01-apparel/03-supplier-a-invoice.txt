@@ -1,0 +1,6 @@
+SYNTHETIC DEMONSTRATION DATA — NOT A REAL TRADE DOCUMENT
+========================================================================
+Invoice No: DEMO-SUP-INV-01A | Date: 2027-02-02
+Supplier: Tiruppur Stitching Cooperative, Tiruppur (DEMO-GSTIN-SUP-01A)
+Consignee: Meridian Apparel Works (For Shipment ES-DEMO-001)
+Delivered Quantity: 3,200 pieces (100% cotton crew-neck T-shirts)

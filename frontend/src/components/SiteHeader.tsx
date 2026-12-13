@@ -3,6 +3,7 @@ import { ArrowRightIcon, BrandMark, CloseIcon, MenuIcon } from './Icons'
 
 type SiteHeaderProps = {
   onOpenWorkspace: () => void
+  onOpenDemo?: () => void
 }
 
 const navItems = [
@@ -13,7 +14,7 @@ const navItems = [
   { label: 'Workspace', href: '#workspace' },
 ]
 
-export function SiteHeader({ onOpenWorkspace }: SiteHeaderProps) {
+export function SiteHeader({ onOpenWorkspace, onOpenDemo }: SiteHeaderProps) {
   const [scrolled, setScrolled] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
@@ -44,6 +45,12 @@ export function SiteHeader({ onOpenWorkspace }: SiteHeaderProps) {
     onOpenWorkspace()
   }
 
+  const handleOpenDemo = () => {
+    setDrawerOpen(false)
+    if (onOpenDemo) onOpenDemo()
+    else onOpenWorkspace()
+  }
+
   return (
     <>
       <header className={`es-header ${scrolled ? 'is-scrolled' : ''}`}>
@@ -68,7 +75,7 @@ export function SiteHeader({ onOpenWorkspace }: SiteHeaderProps) {
             <button
               type="button"
               className="es-btn es-btn-ghost-nav"
-              onClick={handleOpenWorkspace}
+              onClick={handleOpenDemo}
             >
               View Demo
             </button>
@@ -148,7 +155,7 @@ export function SiteHeader({ onOpenWorkspace }: SiteHeaderProps) {
               <button
                 type="button"
                 className="es-btn es-btn-outline-dark"
-                onClick={handleOpenWorkspace}
+                onClick={handleOpenDemo}
               >
                 View Demo
               </button>

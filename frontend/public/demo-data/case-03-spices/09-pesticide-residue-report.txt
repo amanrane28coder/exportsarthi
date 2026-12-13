@@ -1,0 +1,4 @@
+SYNTHETIC DEMONSTRATION DATA — NOT A REAL TRADE DOCUMENT
+========================================================================
+Pesticide Residue Report | Lot CUMIN-DEMO-27A: Compliant with buyer spec.
+Lot CUMIN-DEMO-27B: NOT YET TESTED / EVIDENCE MISSING.

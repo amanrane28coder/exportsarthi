@@ -188,3 +188,51 @@ Next action required from backend agent: verify the frontend's remaining amendme
 - API contract: OpenAPI 3.1.0 / 0.2.0; unchanged.
 - Handoff: `HANDOFF: READY` on `Working-branch` (see latest commit).
 - Next action required from backend agent: none; frontend consumes existing contract endpoints.
+
+## UX Workspace Transformation & Three End-to-End Synthetic Demo Cases — 13 Dec 2026
+
+- Baseline: fast-forwarded `Working-branch` to `939474f`. Strictly frontend-only changes (`backend/**`, `supabase/**`, `docs/contracts/**`, and `.env*` remain untouched).
+- Requested design skills read & applied (`C:\Users\anand\AppData\Local\hermes\skills`):
+  - `frontend-ui-engineering` (`SKILL.md`) — composable React workspace modules (`ObligationDrawer`, `DemoCaseSelector`, `DemoModulesView`, command summary strip, search/filter pills, evaluation jump links), responsive CSS containment (`min-width: 0`, horizontal table scroll containers), zero `set-state-in-effect` warnings.
+  - `popular-web-designs` (`SKILL.md` + `templates/ibm.md`, `templates/stripe.md`) — high-legibility operational surfaces (`#F7F7F4` / `#FFFFFF`), restrained deep-teal anchors (`#062B3B` / `#073F4B`), clear visual separation between marketing hero and enterprise workspace tables/drawers.
+- UX & Workspace upgrades:
+  - Added Command Center summary strip (active shipments, target deadline, open obligations, blockers/unverifiable counts, decimal-safe multi-currency exposure summary).
+  - Added search (`Search clauses or quotes…`), status filter pills (`all`, `proposed`, `confirmed`, `unverifiable`, `satisfied`), and `ObligationDrawer` (source quotation, required evidence, confirmation decision, fulfilment review form) wired identically for Live API and isolated Demo Mode.
+  - Upgraded `EvaluationDetails` with categorized Blockers, Unverifiable items, and module navigation actions (`Open vachan`, `Open feasibility`, `Open exposure`).
+- Three Isolated End-to-End Synthetic Case Studies (`DEMO MODE · SYNTHETIC DATA`, zero Supabase writes, zero live backend mutations):
+  - **Case Coverage Matrix**:
+    - `ES-DEMO-001` (**Meridian Apparel Works**, Tiruppur → Dubai, UAE, 5,200 cotton tees, `USD 21,840`, candidate HS `61091000`):
+      - *Vachan*: 9 source-backed obligations; quantity, unit price, no partial shipment, carton marking (`50 pcs/ctn`), VGM unverifiable.
+      - *Amendment*: `DEMO-EMAIL-2027-001` (`5,000 → 5,200 pcs`, `2027-02-24` deadline) superseding `DEMO-PO-2027-001` qty/deadline without wiping unchanged commercial terms.
+      - *Reconciliation / Physical*: `Tiruppur Stitching Cooperative` (`3,200 pcs`) + `Kovai Garment Manufacturing` (`2,000 pcs`) vs Draft Packing List (`102 cartons / 5,100 pcs` -> `QUANTITY MISMATCH`); 12 connected milestones, `-2` days slack on vessel departure.
+      - *Tithi*: Official rule status `UNVERIFIABLE — OFFICIAL SOURCE REVIEW REQUIRED`; isolated simulation rule `DEMO-SIM-RULE-001` (`SIMULATED RULE — NOT AN OFFICIAL GOVERNMENT NOTIFICATION`).
+      - *Money-at-Risk*: `USD 218.40` projected delay exposure (`21,840 × 0.5% × 2 days`, cap `USD 1,092`), separated from unpriced VGM risk & unverified RoDTEP incentive.
+      - *Impact Graph*: 12 nodes / 12 DAG edges linking amendment, suppliers, PL gap, VGM, obligations, exposure, and verdict.
+    - `ES-DEMO-002` (**Western Precision Components**, Pune → Hamburg, Germany, 1,200 SS316L flanges, `EUR 57,600`, HS `UNVERIFIED — CHA CLASSIFICATION REVIEW REQUIRED`):
+      - *Vachan*: 9 obligations covering qty, heat-specific EN 10204 3.1 MTCs, PO invoice citation, no partial shipment, origin mark, and synthetic LC MT700 documentary alignment (not claiming bank-grade UCP 600 examination).
+      - *Amendment*: confirmed prohibition on partial shipments, deadline `2027-04-10`, per-heat MTC clause.
+      - *Reconciliation / Physical*: `HEAT-DEMO-316L-01` (600 pcs, MTC available) + `HEAT-DEMO-316L-02` (600 pcs, `MISSING DOCUMENTARY EVIDENCE`); 12 milestones, zero slack on vessel cut-off.
+      - *Tithi*: `UNVERIFIABLE` official check + isolated `DEMO-SIM-RULE-002`.
+      - *Money-at-Risk*: `EUR 300.00` conditional documentary exposure (`1 missing heat MTC × EUR 300`), separated from unpriced LC discrepancy risk & unverified incentive.
+      - *Impact Graph*: Heat 2 production → lab cert gap → obligation → conditional `EUR 300` exposure → `not_ready`.
+    - `ES-DEMO-003` (**Saffron Coast Spices**, Unjha → Dubai, UAE, 50,000 kg cumin in 2,000 × 25 kg bags, `USD 120,000`, HS `UNVERIFIED — OFFICIAL ITC-HS CONFIRMATION REQUIRED`):
+      - *Vachan*: 8 obligations covering moisture `<= 10%`, lot CoAs, pesticide evidence, batch traceability, English/Arabic marking, and conditional fumigation.
+      - *Amendment*: buyer bilingual bag marking & fumigation confirmation (`DEMO-EMAIL-2027-003`).
+      - *Reconciliation / Physical*: `Unjha Farm Aggregators` (`CUMIN-DEMO-27A`, `30,000 kg`, 9.2% CoA + pesticide report verified) + `Mehsana Spice Collective` (`CUMIN-DEMO-27B`, `20,000 kg`, missing CoA/pesticide flagged `UNVERIFIABLE` without inferring failure); 15 milestones.
+      - *Tithi*: `UNVERIFIABLE` official check + isolated `DEMO-SIM-RULE-003`.
+      - *Money-at-Risk*: `USD 960.00` conditional deduction ceiling (`20,000 × USD 2.40 × 2%`, explicitly conditional on confirmed test failure).
+      - *Impact Graph*: Lot B procurement/testing → CoA gap → quality obligation & conditional ceiling → `needs_review`.
+- Physical synthetic fixture inventory: 37 generated files under `frontend/public/demo-data/` (`case-01-apparel/`, `case-02-engineering/`, `case-03-spices/` in `.pdf`, `.xlsx`, `.csv`, `.eml`, `.txt`), every file labelled `SYNTHETIC DEMONSTRATION DATA — NOT A REAL TRADE DOCUMENT`. Missing documents use explicit missing-evidence records rather than fake PDFs.
+- Files created/modified:
+  - `frontend/src/App.tsx`, `frontend/src/App.test.tsx`, `frontend/src/index.css`
+  - `frontend/src/LandingPage.tsx`, `frontend/src/LandingPage.css`, `frontend/src/ShipmentModulePanels.tsx`
+  - `frontend/src/components/SiteHeader.tsx`, `frontend/src/components/ObligationDrawer.tsx`, `frontend/src/components/DemoCaseSelector.tsx`, `frontend/src/components/DemoModulesView.tsx`
+  - `frontend/src/demo/demo-types.ts`, `frontend/src/demo/demo-validation.ts`, `frontend/src/demo/demo.test.ts`, `frontend/src/demo/cases/{index,apparel-uae,engineering-germany,spices-uae}.ts`
+  - `frontend/public/demo-data/{case-01-apparel,case-02-engineering,case-03-spices}/*`
+  - `docs/coordination/frontend-status.md`
+- Packages: none added or changed.
+- Visual QA & verification:
+  - Playwright Chromium (`npm run preview`) verified `0` console errors and `0` page errors across Home (`1920x1080`, `1440x900`, `1366x768`, `1024x768`, `768x1024`, `390x844` — `0` overflow on all 6), Demo Mode Case 01 (`1440x900`, `0` overflow), ObligationDrawer, DocumentPreviewModal, Case 02 (`ES-DEMO-002`), Case 03 (`ES-DEMO-003`) Tithi & Impact Graph, plus CSS grid/scroll fixes for Drawer form layout and 390px mobile containment (`demo-390x844` fix applied before final build/test pass).
+- API contract: OpenAPI 3.1.0 / 0.2.0; unchanged.
+- Handoff: `HANDOFF: READY` on `Working-branch`.
+- Next action required from backend agent: none; demo mode is strictly isolated in the frontend and live mode uses existing API endpoints.

@@ -1,0 +1,8 @@
+SYNTHETIC DEMONSTRATION DATA — NOT A REAL TRADE DOCUMENT
+========================================================================
+SYNTHETIC LC MT700 DOCUMENT (Selected Checks Only — Not Full UCP 600 / ISBP Legal Examination)
+LC Reference: DEMO-LC-2027-002 | Amount: EUR 57,600.00 | Latest Shipment: 2027-04-10
+Field 46A Requirements:
+- Commercial Invoice quoting DEMO-PO-2027-002
+- Packing List covering all 1,200 pieces
+- EN 10204 3.1 MTC for EACH manufacturing heat; EUR 300 documentary charge per missing MTC.

@@ -1,0 +1,4 @@
+SYNTHETIC DEMONSTRATION DATA — NOT A REAL TRADE DOCUMENT
+========================================================================
+Document: DEMO-INSPECTION-002 | Date: 2027-03-15
+Dimensional QC passed for 1,200 flanges (HEAT-DEMO-316L-01: 600, HEAT-DEMO-316L-02: 600).

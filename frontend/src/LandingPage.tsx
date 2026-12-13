@@ -17,10 +17,13 @@ import {
   ShipIcon,
 } from './components/Icons'
 import { SiteHeader } from './components/SiteHeader'
+import { DemoCaseCards } from './components/DemoCaseSelector'
+import type { DemoCaseId } from './demo/demo-types'
 import './LandingPage.css'
 
 type LandingPageProps = {
   onOpenWorkspace: () => void
+  onOpenDemo?: (caseId?: DemoCaseId) => void
 }
 
 type CapabilityItem = {
@@ -252,9 +255,13 @@ function capabilityIcon(id: string) {
   }
 }
 
-function LandingPage({ onOpenWorkspace }: LandingPageProps) {
+function LandingPage({ onOpenWorkspace, onOpenDemo }: LandingPageProps) {
   const [activeCapId, setActiveCapId] = useState<string>('vachan')
   const activeCap = CAPABILITIES.find((item) => item.id === activeCapId) ?? CAPABILITIES[0]
+  const launchDemo = (caseId: DemoCaseId = 'ES-DEMO-001') => {
+    if (onOpenDemo) onOpenDemo(caseId)
+    else onOpenWorkspace()
+  }
 
   return (
     <div className="es-landing" id="top">
@@ -263,7 +270,7 @@ function LandingPage({ onOpenWorkspace }: LandingPageProps) {
       </a>
 
       {/* Section 1: Navigation */}
-      <SiteHeader onOpenWorkspace={onOpenWorkspace} />
+      <SiteHeader onOpenWorkspace={onOpenWorkspace} onOpenDemo={() => launchDemo('ES-DEMO-001')} />
 
       <main id="main-content">
         {/* Section 2: Signature Cinematic Maritime Hero */}
@@ -701,6 +708,13 @@ function LandingPage({ onOpenWorkspace }: LandingPageProps) {
                   Open Shipment Workspace
                   <ArrowRightIcon size={16} />
                 </button>
+                <button
+                  type="button"
+                  className="es-btn es-btn-outline-dark es-btn-lg"
+                  onClick={() => launchDemo('ES-DEMO-001')}
+                >
+                  Explore Demo Cases
+                </button>
               </div>
             </div>
 
@@ -760,6 +774,21 @@ function LandingPage({ onOpenWorkspace }: LandingPageProps) {
                 Illustrative interface only · not live shipment data
               </p>
             </div>
+          </div>
+
+          <div className="es-container es-scenarios-block">
+            <div className="es-scenarios-head">
+              <div>
+                <p className="es-kicker">SYNTHETIC DEMO SCENARIOS · ISOLATED FROM LIVE SUPABASE</p>
+                <h3>Explore Realistic Export Scenarios</h3>
+              </div>
+              <p className="es-section-intro">
+                Inspect three interconnected Indian MSME export case studies across apparel,
+                engineering components, and spices—complete with synthetic documents, obligations,
+                amendments, feasibility timelines, Tithi replay, exposure, and impact graphs.
+              </p>
+            </div>
+            <DemoCaseCards onSelectCase={(caseId) => launchDemo(caseId)} />
           </div>
         </section>
 
