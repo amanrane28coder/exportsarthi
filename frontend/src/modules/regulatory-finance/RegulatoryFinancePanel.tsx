@@ -106,7 +106,15 @@ export default function RegulatoryFinancePanel({
   const [versionLinks, setVersionLinks] = useState({ previous: '', supersedes: '' })
   const [ruleDates, setRuleDates] = useState<Record<string, string>>({})
   const [ruleSourceVerified, setRuleSourceVerified] = useState<Record<string, boolean>>({})
-  const [replayDates, setReplayDates] = useState({ from: '', to: '', eventType: 'shipment' })
+  const [replayDates, setReplayDates] = useState(() => {
+    const today = new Date()
+    const from = new Date(today.getTime() - 30 * 24 * 60 * 60 * 1000)
+    return {
+      from: from.toISOString().slice(0, 10),
+      to: today.toISOString().slice(0, 10),
+      eventType: 'shipment',
+    }
+  })
   const [penalty, setPenalty] = useState({
     obligationId: '',
     type: 'daily_percentage' as PenaltyTerms['penalty_type'],

@@ -31,7 +31,7 @@ export function EventsInbox({ events, onConfirm, onReject }: { events: OpsEvent[
       {pending.map(e=>(
         <article className="ops-event-card" key={e.id}>
           <p><strong>{e.event_type}</strong> · {e.record_external_id} ({e.record_type}) {e.shift_days!=null && <>· shift {e.shift_days>0?'+':''}{e.shift_days} days</>}</p>
-          <p className="muted">Before: {JSON.stringify(e.old_values)} → After: {e.shift_days!=null?`${e.shift_days} day shift`:JSON.stringify(e.new_values)}</p>
+          <p className="muted">Change: {e.shift_days!=null?`${e.record_external_id} shifts ${e.shift_days>0?'+':''}${e.shift_days} days`:Object.entries(e.new_values).map(([k,v])=>`${k.replaceAll('_',' ')} → ${String(v)}`).join(', ') || 'update pending confirmation'}</p>
           {e.evidence && <blockquote>{e.evidence}</blockquote>}
           <p className="muted"><span>{e.provenance}</span> · source: {e.source} · as of {e.source_timestamp ?? e.received_at}</p>
           <div className="form-actions">
@@ -144,6 +144,7 @@ export default function OperationsPanel({ shipmentId }: { shipmentId: string }) 
   useEffect(()=>{ let live=true
     call(`/shipments/${shipmentId}/operations/events`).then(r=>{ if(live) setEvents(r.items) }).catch(()=>{})
     call(`/shipments/${shipmentId}/operations/graph`).then(r=>{ if(live) setGraph(r) }).catch(()=>{})
+    call(`/shipments/${shipmentId}/feasibility`).then(r=>{ if(live && Array.isArray(r.milestones)) { setMilestones(r.milestones); setCriticalPath(r.critical_path ?? []) } }).catch(()=>{})
     return ()=>{ live=false } },[shipmentId])
   const calculate = () => run(async () => {
     const r = await call(`/shipments/${shipmentId}/operations/feasibility/calculate`, { method: 'POST', body: JSON.stringify({ planning_date: plan.planning_date, deadline: plan.deadline }) })
@@ -164,7 +165,7 @@ export default function OperationsPanel({ shipmentId }: { shipmentId: string }) 
       <form className="ops-card ops-form module-form" onSubmit={e => { e.preventDefault(); run(async () => { await call(`/shipments/${shipmentId}/operations/records`, { method: 'POST', body: JSON.stringify({ ...form, duration_days: Number(form.duration_days), depends_on: form.depends_on.split(';').map(x=>x.trim()).filter(Boolean), planned_start: form.planned_start || null }) }); await refreshGraph() }) }}>
         <h3>Add operational record</h3>
         <div className="form-grid">
-          {(['external_id','name','depends_on','source'] as const).map(k => <label key={k}>{k}<input required={k!=='depends_on'} value={form[k]} onChange={e=>setForm({...form,[k]:e.target.value})} /></label>)}
+          {(['external_id','name','depends_on','source'] as const).map(k => <label key={k}>{{external_id:'record id',name:'name',depends_on:'depends on (; separated)',source:'source'}[k]}<input required={k!=='depends_on'} value={form[k]} onChange={e=>setForm({...form,[k]:e.target.value})} /></label>)}
           <label>type<select value={form.record_type} onChange={e=>setForm({...form,record_type:e.target.value})}>{['supplier','material','bom','procurement','production','inspection','certificate','packing','transport','vessel','port_milestone','cutoff'].map(t=><option key={t}>{t}</option>)}</select></label>
           <label>duration days<input type="number" min="0" value={form.duration_days} onChange={e=>setForm({...form,duration_days:e.target.value})} /></label>
           <label className="span-two">planned start<input type="date" value={form.planned_start} onChange={e=>setForm({...form,planned_start:e.target.value})} /></label>
