@@ -764,7 +764,7 @@ function ShipmentWorkspace({
             <div>
               <strong>Explore 3 full synthetic export case studies</strong>
               <span className="muted">
-                Apparel (Tiruppur → Dubai), Engineering (Pune → Hamburg), and Spices (Gujarat → Dubai) across all 6 modules without writing to Supabase.
+                Apparel, Engineering and Spices cases across all 6 modules — no writes to Supabase.
               </span>
             </div>
             <button

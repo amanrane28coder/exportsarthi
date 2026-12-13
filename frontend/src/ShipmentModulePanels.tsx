@@ -123,8 +123,14 @@ export function FeasibilityPanel({
   result?: FeasibilityResult
   onSave: (plan: FeasibilityPlanInput) => void
 } & MutationState) {
-  const [planningDate, setPlanningDate] = useState('')
-  const [deadline, setDeadline] = useState('')
+  const [planningDate, setPlanningDate] = useState(() => new Date().toISOString().slice(0, 10))
+  const [deadline, setDeadline] = useState(() => {
+    const finishes = (result?.milestones ?? [])
+      .map((m) => (m as Record<string, unknown>).latest_finish)
+      .filter((v): v is string => typeof v === 'string' && v.length > 0)
+      .sort()
+    return finishes[finishes.length - 1] ?? ''
+  })
   const [tasks, setTasks] = useState<TaskDraft[]>([blankTask()])
   const [validationError, setValidationError] = useState('')
 

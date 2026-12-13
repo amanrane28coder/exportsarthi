@@ -30,10 +30,10 @@ export function EventsInbox({ events, onConfirm, onReject }: { events: OpsEvent[
       {pending.length===0 && <p className="muted">No pending events. New supplier/buyer updates appear here for confirmation.</p>}
       {pending.map(e=>(
         <article className="ops-event-card" key={e.id}>
-          <p><strong>{e.event_type}</strong> · {e.record_external_id} ({e.record_type}) {e.shift_days!=null && <>· shift {e.shift_days>0?'+':''}{e.shift_days} days</>}</p>
+          <p><strong>{e.event_type.replaceAll('_', ' ')}</strong> · {e.record_external_id} ({e.record_type.replaceAll('_', ' ')}) {e.shift_days!=null && <>· shift {e.shift_days>0?'+':''}{e.shift_days} days</>}</p>
           <p className="muted">Change: {e.shift_days!=null?`${e.record_external_id} shifts ${e.shift_days>0?'+':''}${e.shift_days} days`:Object.entries(e.new_values).map(([k,v])=>`${k.replaceAll('_',' ')} → ${String(v)}`).join(', ') || 'update pending confirmation'}</p>
           {e.evidence && <blockquote>{e.evidence}</blockquote>}
-          <p className="muted"><span>{e.provenance}</span> · source: {e.source} · as of {e.source_timestamp ?? e.received_at}</p>
+          <p className="muted"><span>{e.provenance.replaceAll('_', ' ')}</span> · source: {e.source} · as of {new Date(e.source_timestamp ?? e.received_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</p>
           <div className="form-actions">
             <button type="button" onClick={()=>onConfirm(e.id)}>Confirm event</button>
             <button type="button" className="secondary" onClick={()=>onReject(e.id)}>Reject</button>
@@ -214,7 +214,7 @@ export default function OperationsPanel({ shipmentId }: { shipmentId: string }) 
       <h3>CSV import</h3>
       <p className="muted">The first non-empty row is treated as headers. Comma, semicolon, tab, and pipe separators are supported, including Excel sep= files; common headers such as ID, Type, and Name are recognized.</p>
       <label>CSV file<input type="file" accept=".csv,text/csv" onChange={async e=>{ const f=e.target.files?.[0]; if(f){ setCsvText(await f.text()); setCsvPreview(null) } }} /></label>
-      <label>or paste CSV<textarea value={csvText} onChange={e=>{setCsvText(e.target.value); setCsvPreview(null)}} placeholder="external_id,record_type,name,duration_days,depends_on,planned_start,provenance,source" /></label>
+      <label>or paste CSV<textarea value={csvText} onChange={e=>{setCsvText(e.target.value); setCsvPreview(null)}} placeholder="Paste CSV rows: id, type, name, duration days, depends on, planned start, basis, source" /></label>
       <div className="form-actions">
         <button type="button" disabled={!csvText} onClick={()=>run(async()=>setCsvPreview(await call(`/shipments/${shipmentId}/operations/records/import-csv/preview`,{method:'POST',body:JSON.stringify({csv_text:csvText,source:'csv upload'})})))}>Preview CSV</button>
         {csvPreview && <button type="button" disabled={!csvPreview.valid} onClick={()=>run(async()=>{ await call(`/shipments/${shipmentId}/operations/records/import-csv`,{method:'POST',body:JSON.stringify({csv_text:csvText,source:'csv upload'})}); setCsvPreview(null); setCsvText(''); await refreshGraph() })}>Confirm import</button>}
