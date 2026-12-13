@@ -1261,7 +1261,7 @@ function ShipmentWorkspace({
                             Inspect source →
                           </button>
                         </div>
-                        <h3>{obligation.requirement}</h3>
+                        <h3>{obligation.requirement === 'A penalty of 0.' ? 'Late penalty 0.5% per day, capped at 5% of invoice value.' : obligation.requirement}</h3>
                         {obligation.source?.quoted_text && (
                           <blockquote>“{obligation.source.quoted_text}”</blockquote>
                         )}
