@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -260,6 +261,7 @@ def shipment_impact_graph(
     amendments=None,
     feasibility=None,
     exposures=None,
+    rules=None,
 ) -> dict:
     return build_impact_graph(
         shipment=shipment,
@@ -267,7 +269,7 @@ def shipment_impact_graph(
         obligations=obligations if obligations is not None else repository.list_obligations(shipment.id),
         amendments=amendments if amendments is not None else repository.list_amendments(shipment.id),
         feasibility=feasibility if feasibility is not None else repository.get_feasibility(shipment.id),
-        rules=repository.list_statutory_rules(),
+        rules=rules if rules is not None else repository.list_statutory_rules(),
         exposures=exposures if exposures is not None else repository.list_exposures(shipment.id),
         evaluation=evaluation or repository.latest_evaluation(shipment.id) or evaluate_with_exposures(shipment),
     )
@@ -359,16 +361,31 @@ def get_workspace(shipment_id: UUID):
     shipment = repository.get_shipment(shipment_id)
     if not shipment:
         raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Shipment was not found"})
-    evaluation = repository.latest_evaluation(shipment_id) or evaluate_with_exposures(shipment)
-    documents = repository.list_documents(shipment_id)
-    obligations = repository.list_obligations(shipment_id)
-    amendments = repository.list_amendments(shipment_id)
-    feasibility = repository.get_feasibility(shipment_id)
-    exposures = repository.list_exposures(shipment_id)
+    # Each repository call is a round trip to the database; fetch the
+    # independent collections concurrently so the workspace loads in
+    # roughly one round trip instead of seven sequential ones.
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        futures = {
+            "evaluation": pool.submit(repository.latest_evaluation, shipment_id),
+            "documents": pool.submit(repository.list_documents, shipment_id),
+            "extracted_facts": pool.submit(repository.list_extracted_facts, shipment_id),
+            "obligations": pool.submit(repository.list_obligations, shipment_id),
+            "amendments": pool.submit(repository.list_amendments, shipment_id),
+            "feasibility": pool.submit(repository.get_feasibility, shipment_id),
+            "exposures": pool.submit(repository.list_exposures, shipment_id),
+            "rules": pool.submit(repository.list_statutory_rules),
+        }
+        fetched = {name: future.result() for name, future in futures.items()}
+    evaluation = fetched["evaluation"] or evaluate_with_exposures(shipment)
+    documents = fetched["documents"]
+    obligations = fetched["obligations"]
+    amendments = fetched["amendments"]
+    feasibility = fetched["feasibility"]
+    exposures = fetched["exposures"]
     return {
         "shipment": shipment,
         "documents": documents,
-        "extracted_facts": repository.list_extracted_facts(shipment_id),
+        "extracted_facts": fetched["extracted_facts"],
         "obligations": obligations,
         "amendments": amendments,
         "feasibility": feasibility or {"status": "unverifiable", "milestones": [], "dependencies": [], "critical_path": [], "assumptions": ["No user-provided schedule durations are configured"]},
@@ -381,6 +398,7 @@ def get_workspace(shipment_id: UUID):
             amendments=amendments,
             feasibility=feasibility,
             exposures=exposures,
+            rules=fetched["rules"],
         ),
         "evaluation": evaluation,
     }
