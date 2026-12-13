@@ -775,16 +775,15 @@ def replay_tithi(shipment_id: UUID, payload: RuleReplayInput):
         if rule.review_status != "rejected"
     ]
     replay = replay_rules(rules, shipment, payload.event_date_from, payload.event_date_to)
-    replay["evaluation_before"] = evaluate_with_exposures(
-        shipment,
-        payload.event_date_from,
-        payload.event_type,
-    )
-    replay["evaluation_after"] = evaluate_with_exposures(
-        shipment,
-        payload.event_date_to,
-        payload.event_type,
-    )
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        before = pool.submit(
+            evaluate_with_exposures, shipment, payload.event_date_from, payload.event_type
+        )
+        after = pool.submit(
+            evaluate_with_exposures, shipment, payload.event_date_to, payload.event_type
+        )
+        replay["evaluation_before"] = before.result()
+        replay["evaluation_after"] = after.result()
     replay["event_type"] = payload.event_type
     return replay
 
