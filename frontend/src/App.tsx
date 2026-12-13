@@ -933,7 +933,7 @@ function ShipmentWorkspace({
           {!isDemo && (
             <form
               className="shipment-form"
-              onSubmit={handleSubmit((payload) => createShipment.mutate(payload))}
+              onSubmit={handleSubmit((payload) => createShipment.mutate(Object.fromEntries(Object.entries(payload).filter(([, v]) => v !== '' && v != null)) as typeof payload))}
             >
               <input
                 aria-label="Buyer name"
@@ -950,6 +950,13 @@ function ShipmentWorkspace({
                 placeholder="Destination country"
                 {...register('destination_country', { required: true })}
               />
+              <input aria-label="HS code" placeholder="HS code (e.g. 610910)" {...register('hs_code')} />
+              <input aria-label="Quantity" placeholder="Quantity (e.g. 5000)" {...register('quantity')} />
+              <input aria-label="Quantity unit" placeholder="Unit (pcs)" {...register('quantity_unit')} />
+              <input aria-label="Contract value" placeholder="Contract value (e.g. 21000)" {...register('contract_value')} />
+              <input aria-label="Currency" placeholder="Currency (USD)" {...register('currency')} />
+              <input aria-label="Port of loading" placeholder="Port of loading" {...register('port_of_loading')} />
+              <input aria-label="Latest shipment date" type="date" {...register('latest_shipment_date')} />
               <button type="submit" disabled={createShipment.isPending}>
                 {createShipment.isPending ? 'Creating…' : 'Create shipment'}
               </button>
