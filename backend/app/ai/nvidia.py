@@ -16,7 +16,7 @@ from app.ai.base import (
 )
 
 
-DEFAULT_NVIDIA_MODEL = "deepseek-ai/deepseek-v4-flash"
+DEFAULT_NVIDIA_MODEL = "moonshotai/kimi-k3"
 DEFAULT_NVIDIA_BASE_URL = "https://integrate.api.nvidia.com/v1"
 DEFAULT_NVIDIA_PARSE_URL = (
     "https://ai.api.nvidia.com/v1/retrieval/nvidia/nemotron-3.5-parse/parse"
