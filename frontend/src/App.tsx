@@ -810,7 +810,7 @@ function ShipmentWorkspace({
           <div className="command-metric">
             <span>Target deadline</span>
             <strong className="tabular-nums">
-              {selectedShipment?.latest_shipment_date ?? selectedShipment?.expected_delivery_date ?? 'Unverified'}
+              {selectedShipment?.latest_shipment_date ?? selectedShipment?.expected_delivery_date ?? 'Not stated in source'}
             </strong>
           </div>
           <div className="command-metric">
