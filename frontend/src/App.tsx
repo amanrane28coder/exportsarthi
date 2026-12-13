@@ -1535,6 +1535,7 @@ function ShipmentWorkspace({
               ) : (
                 <div className="module-stack">
                   <FeasibilityPanel
+                    key={selectedShipmentId}
                     result={activeWorkspaceData.feasibility}
                     onSave={(plan) => saveFeasibility.mutate(plan)}
                     pending={saveFeasibility.isPending}
