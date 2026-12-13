@@ -241,10 +241,6 @@ class VachanService:
                     document_id,
                     parsed.segments,
                 )
-                if parsed.segments:
-                    warnings.append(
-                        "AI_PROVIDER=none; deterministic clause proposals only. No facts were inferred."
-                    )
             else:
                 try:
                     payload = self.ai_provider.extract_document(
