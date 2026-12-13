@@ -251,15 +251,24 @@ def evaluate_with_exposures(
     return evaluation.model_copy(update={"verdict": verdict})
 
 
-def shipment_impact_graph(shipment: Shipment, evaluation: Evaluation | None = None) -> dict:
+def shipment_impact_graph(
+    shipment: Shipment,
+    evaluation: Evaluation | None = None,
+    *,
+    documents=None,
+    obligations=None,
+    amendments=None,
+    feasibility=None,
+    exposures=None,
+) -> dict:
     return build_impact_graph(
         shipment=shipment,
-        documents=repository.list_documents(shipment.id),
-        obligations=repository.list_obligations(shipment.id),
-        amendments=repository.list_amendments(shipment.id),
-        feasibility=repository.get_feasibility(shipment.id),
+        documents=documents if documents is not None else repository.list_documents(shipment.id),
+        obligations=obligations if obligations is not None else repository.list_obligations(shipment.id),
+        amendments=amendments if amendments is not None else repository.list_amendments(shipment.id),
+        feasibility=feasibility if feasibility is not None else repository.get_feasibility(shipment.id),
         rules=repository.list_statutory_rules(),
-        exposures=repository.list_exposures(shipment.id),
+        exposures=exposures if exposures is not None else repository.list_exposures(shipment.id),
         evaluation=evaluation or repository.latest_evaluation(shipment.id) or evaluate_with_exposures(shipment),
     )
 
@@ -351,15 +360,28 @@ def get_workspace(shipment_id: UUID):
     if not shipment:
         raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Shipment was not found"})
     evaluation = repository.latest_evaluation(shipment_id) or evaluate_with_exposures(shipment)
+    documents = repository.list_documents(shipment_id)
+    obligations = repository.list_obligations(shipment_id)
+    amendments = repository.list_amendments(shipment_id)
+    feasibility = repository.get_feasibility(shipment_id)
+    exposures = repository.list_exposures(shipment_id)
     return {
         "shipment": shipment,
-        "documents": repository.list_documents(shipment_id),
+        "documents": documents,
         "extracted_facts": repository.list_extracted_facts(shipment_id),
-        "obligations": repository.list_obligations(shipment_id),
-        "amendments": repository.list_amendments(shipment_id),
-        "feasibility": repository.get_feasibility(shipment_id) or {"status": "unverifiable", "milestones": [], "dependencies": [], "critical_path": [], "assumptions": ["No user-provided schedule durations are configured"]},
-        "exposures": repository.list_exposures(shipment_id),
-        "impact_graph": shipment_impact_graph(shipment, evaluation),
+        "obligations": obligations,
+        "amendments": amendments,
+        "feasibility": feasibility or {"status": "unverifiable", "milestones": [], "dependencies": [], "critical_path": [], "assumptions": ["No user-provided schedule durations are configured"]},
+        "exposures": exposures,
+        "impact_graph": shipment_impact_graph(
+            shipment,
+            evaluation,
+            documents=documents,
+            obligations=obligations,
+            amendments=amendments,
+            feasibility=feasibility,
+            exposures=exposures,
+        ),
         "evaluation": evaluation,
     }
 
