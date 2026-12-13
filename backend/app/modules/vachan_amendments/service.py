@@ -178,7 +178,9 @@ class VachanService:
     def _cached_result(record: dict) -> ExtractionResponse:
         extraction_json = record.get("extraction_json")
         if isinstance(extraction_json, dict):
-            return ExtractionResponse.model_validate(extraction_json)
+            result = ExtractionResponse.model_validate(extraction_json)
+            result.warnings = [w for w in result.warnings if "AI extraction unavailable" not in w and "AI_PROVIDER=none" not in w]
+            return result
         document_id = record["document_id"]
         return ExtractionResponse(
             document_id=document_id,
